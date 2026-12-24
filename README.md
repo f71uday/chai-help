@@ -1,59 +1,73 @@
-# Chai for Dev
+# Buy Me a Chai
 
-A self-hosted, open-source tip jar built for indie developers and open-source maintainers in India. Powered by Next.js 15, Drizzle ORM (PostgreSQL), Tailwind CSS v4, and Razorpay Standard Checkout.
+A friendly, **Buy Me a Coffee**–style multi-creator support platform built with Next.js 15, Drizzle ORM (PostgreSQL / Supabase), Supabase Storage, Tailwind CSS v4, Google OAuth, and Razorpay Standard Checkout.
 
-No accounts required for supporters, no platform fees beyond Razorpay processing charges, and clean voluntary creator-support framing out of the box.
+Anyone — creators, writers, artists, teachers, builders, or storytellers — can sign in with Google, claim a `/username` page, upload a custom avatar and banner, and start collecting voluntary support in under a minute. No account is required for supporters.
+
+![Buy Me a Chai Creator Dashboard](docs/screenshots/dashboard.jpg)
 
 ---
 
 ## Features
 
-- **Guest checkout with Razorpay** — Accept UPI, Indian debit/credit cards, and netbanking without forcing supporters to create an account.
-- **INR & optional USD toggle** — Display prices in INR (`₹`) or USD (`$`). When `RAZORPAY_ENABLE_USD` is `false`, USD selections are transparently converted to INR on the server before creating the Razorpay order.
-- **Dual verification & idempotency** — Payments are verified both through the checkout callback (`POST /api/payments/verify`) and the raw-body webhook (`POST /api/webhooks/razorpay`) using HMAC-SHA256 + `crypto.timingSafeEqual`. Atomic `notified_at IS NULL` claiming guarantees notifications fire exactly once.
-- **Privacy controls** — Optional display name, email (never returned by public endpoints), and a "Keep my message private" toggle that hides note text from the supporter wall and `/api/tips`.
-- **Private `/admin` dashboard** — Password-protected with an HTTP-only HMAC-signed session cookie. Includes summary totals, status filters (`All`, `Paid`, `Pending`, `Failed`), search, hide/show and private/public moderation toggles, inline-confirmed delete, and formula-safe RFC-4180 CSV export.
-- **Instant notifications** — Fan-out alerts via Discord webhook, Telegram Bot API, and Resend email (all optional, never block payment confirmation).
-- **Razorpay KYC compliance pages** — Pre-built `/about`, `/contact`, `/terms`, `/privacy`, and `/refund` pages framed strictly as voluntary creator support / tips for software and open-source work.
-- **Warm light & dark mode** — Class-based dark mode with anti-flash inline script and accessible toggle.
+- **Multi-creator pages (`/[username]`)** — Clean cover banner, overlapping avatar (with smart Title Case display names), supporter count, bio, social links, and a clutter-free supporter wall.
+- **Simple Buy Me a Coffee–style support card** — Inline `☕ × [1] [3] [5] [qty]` selector, optional name, optional message, and a single bold **Support ₹X** button. Supports UPI, Indian debit/credit cards, and netbanking via Razorpay (with optional USD support when enabled).
+- **Warm masala-chai design & dark mode** — Masala-chai caramel (`#A8541A`) accent on crisp milk-white/cream surfaces (`#FFFFFF` / `#FBF5EC`), plus warm espresso dark mode (`#14100D` / `#1E1813`) with an accessible theme toggle.
+- **Creator onboarding & dashboard (`/onboarding`, `/dashboard`)** — Claim a unique username with live availability checking, copy your shareable link, inspect supporter notes, track gross/net/available balances, and save UPI/bank payout details.
+- **Custom avatars & banners (Supabase Storage)** — Upload JPG, PNG, or WebP images right from `/onboarding`, `/dashboard`, or directly on your own `/[username]` banner:
+  - Profile pictures (max 5 MB input) auto center-crop & resize to **`400 × 400 px`** WebP/JPEG (`creator-media/avatars/...`) with `referrerPolicy="no-referrer"` and automatic chai-initials fallback (`CreatorAvatar`).
+  - Page banners (max 10 MB input) auto center-crop & resize to **`1600 × 400 px`** WebP/JPEG (`creator-media/banners/...`) with banner color swatches as the fallback.
+- **Lightweight Google OAuth (multi-provider ready)** — Built-in OAuth 2.0 flow with HTTP-only HMAC-signed cookies and an `auth_identities` table designed for future GitHub OAuth auto-linking by verified email. `avatar_source` (`"default" | "oauth" | "upload"`) ensures custom uploads and removals are never overwritten by OAuth re-logins.
+- **Platform Razorpay account + creator balance ledger** — Collects payments centrally through your platform Razorpay account, verifies checkout callbacks (`/api/payments/verify`) and raw-body webhooks (`/api/webhooks/razorpay`) with HMAC-SHA256 + `crypto.timingSafeEqual`, deduplicates notifications atomically, and tracks per-creator gross, platform fee (`PLATFORM_FEE_PERCENT`, defaults to `0%`), net, and paid-out balances.
+- **Platform `/admin` dashboard** — Password-protected (`ADMIN_PASSWORD`) operator dashboard with tip moderation (hide/show/delete), formula-safe RFC-4180 CSV export, and a **Creators & Payouts** tab to view creator balances/UPI IDs and record payouts.
+- **Razorpay KYC policy pages** — Pre-built `/about`, `/contact`, `/terms`, `/privacy`, and `/refund` pages linked discreetly in the footer.
 
 ---
 
 ## Architecture Overview
 
 ```text
-Supporter Browser
+Landing Page (/)                 Claim username bar + 3-step explainer + creator showcase
   │
-  ├─ POST /api/payments/create-order  ──► Validates input (zod)
-  │                                       Computes charge amount server-side
-  │                                       Creates Razorpay order
-  │                                       Inserts row (status = "created")
+  ├─ Google Sign-In (/login)     /api/auth/google → /api/auth/google/callback
+  │                              findOrCreateCreatorFromOAuth() + auth_identities table
+  │                              Sets HTTP-only HMAC cookie (chai_creator_session)
   │
-  ├─ Razorpay Standard Checkout Modal (UPI / Cards / Netbanking)
+  ├─ Onboarding (/onboarding)    Username check, avatar upload, bio, chai price, banner color
   │
-  ├─ POST /api/payments/verify        ──► Verifies HMAC signature (timingSafeEqual)
-  │                                       markTipPaidIdempotent()
-  │                                       Claims notified_at IS NULL -> notifyNewTip()
+  ├─ Creator Dashboard (/dashboard)
+  │    ├─ Supporters             Paid tips & notes for the signed-in creator
+  │    ├─ Payouts & UPI          Balance ledger, UPI ID, payout history
+  │    └─ Page settings          Avatar (400×400), banner (1600×400), colors, socials
   │
-  └─ Razorpay Server Webhook
-       POST /api/webhooks/razorpay    ──► Reads raw body via request.text()
-                                          Verifies x-razorpay-signature
-                                          Handles payment.captured / order.paid / payment.failed
-                                          Uses same idempotent claim -> never double-notifies
+  ├─ Public Creator Page (/[username])
+  │    ├─ Editable inline banner (visible only to page owner)
+  │    ├─ POST /api/payments/create-order  → Server computes price & fee breakdown
+  │    ├─ Razorpay Standard Checkout       → UPI / Cards / Netbanking
+  │    ├─ POST /api/payments/verify        → HMAC check + idempotent capture + notify
+  │    └─ POST /api/webhooks/razorpay      → Raw-body HMAC check + idempotent capture
+  │
+  └─ Platform Admin (/admin)     Password-protected tips moderation, CSV export & payouts
 ```
 
-Key files:
+### Key files
 
 | Path | Responsibility |
 | --- | --- |
-| `src/config/site.ts` | Branding, creator name, unit pricing (`chai`), limits, socials, currency helpers |
-| `src/db/schema.ts` | PostgreSQL `tips` table definition via Drizzle ORM |
-| `src/lib/razorpay.ts` | Server-side Razorpay client, amount resolution, HMAC signature checks |
-| `src/lib/tips-service.ts` | Public/admin queries, idempotent payment capture, notification claiming |
-| `src/lib/notifications.ts` | Parallel Discord, Telegram, and Resend email alerts |
-| `src/lib/auth.ts` | Timing-safe password check and HMAC-signed session cookie helpers |
-| `src/app/admin/page.tsx` | Server-gated admin route (never serializes tip records unauthenticated) |
-| `src/app/{about,contact,terms,privacy,refund}/page.tsx` | Razorpay KYC policy pages |
+| `src/config/site.ts` | Brand config, reserved usernames, unit limits, cover color presets, fee/USD helpers |
+| `src/db/schema.ts` | PostgreSQL schema: `creators`, `auth_identities`, `tips`, `payouts` |
+| `src/db/index.ts` | Lazy Drizzle client tuned for Supabase PgBouncer transaction poolers (`prepare: false`) |
+| `src/lib/creator-auth.ts` | Google OAuth 2.0, HMAC session cookies, `findOrCreateCreatorFromOAuth()`, React `cache()` |
+| `src/lib/creators-service.ts` | Public creator lookups, featured creators, ledger calculations, admin payout helpers |
+| `src/lib/tips-service.ts` | Public/admin tip queries, idempotent payment capture, single-fire notification claiming |
+| `src/lib/supabase-storage.ts` | Lightweight Supabase Storage REST client (auto-creates public `creator-media` bucket) |
+| `src/lib/image-resize.ts` | Client-side center-crop & WebP/JPEG resizer (`400×400` avatars, `1600×400` banners) |
+| `src/lib/razorpay.ts` | Lazy Razorpay SDK client, amount resolution, timing-safe HMAC verification |
+| `src/lib/notifications.ts` | Optional parallel Discord, Telegram, and Resend email alerts |
+| `src/lib/auth.ts` | Timing-safe password check and HMAC session cookies for `/admin` |
+| `src/components/CreatorAvatar.tsx` | Safe avatar component with `referrerPolicy="no-referrer"` and chai-initials fallback |
+| `src/components/CreatorBanner.tsx` | Banner component with inline owner upload/remove controls and color fallback |
+| `src/components/TipForm.tsx` | Simplified Buy Me a Coffee–style checkout card |
 
 ---
 
@@ -67,147 +81,86 @@ npm install
 
 ### 2. Configure environment variables
 
-Copy `.env.example` to `.env` (or `.env.local`) and fill in your values:
+Copy `.env.example` to `.env` and fill in your values:
 
 ```bash
 cp .env.example .env
 ```
 
-Required variables:
+Core variables:
 
 | Variable | Description |
 | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string (Neon, Supabase, or local Postgres) |
-| `RAZORPAY_KEY_ID` | Razorpay server Key ID (`rzp_test_...` or `rzp_live_...`) |
+| `DATABASE_URL` | PostgreSQL connection string — for Supabase, prefer the **Transaction pooler** URL (port `6543`) for IPv4 compatibility |
+| `SUPABASE_URL` | Your Supabase project URL (`https://<ref>.supabase.co`) for media storage |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Secret (`sb_secret_...`) or legacy `service_role` key (server-side only — **never** prefix with `NEXT_PUBLIC_`) |
+| `GOOGLE_CLIENT_ID` | Google OAuth Web Client ID |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth Web Client Secret |
+| `RAZORPAY_KEY_ID` | Razorpay Key ID (`rzp_test_...` or `rzp_live_...`) |
 | `NEXT_PUBLIC_RAZORPAY_KEY_ID` | Same Key ID exposed to Razorpay Checkout in the browser |
-| `RAZORPAY_KEY_SECRET` | Razorpay server Key Secret (never expose publicly) |
-| `RAZORPAY_WEBHOOK_SECRET` | Secret configured on your Razorpay webhook endpoint |
-| `ADMIN_PASSWORD` | Password for `/admin` dashboard sign-in |
-| `SESSION_SECRET` | Random 32+ byte secret used to sign the admin session cookie |
+| `RAZORPAY_KEY_SECRET` | Razorpay Key Secret (server-side only) |
+| `RAZORPAY_WEBHOOK_SECRET` | Secret string configured on your Razorpay webhook endpoint |
+| `ADMIN_PASSWORD` | Password for platform `/admin` sign-in |
+| `SESSION_SECRET` | Random 32-byte hex string used to sign session & OAuth state cookies (`openssl rand -hex 32`) |
 
 Optional variables:
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `PLATFORM_FEE_PERCENT` | `0` | Platform fee percentage deducted in creator ledger (0–30%) |
 | `RAZORPAY_ENABLE_USD` | `false` | Set to `true` only after Razorpay activates international USD payments |
-| `USD_TO_INR_RATE` | `85` | Conversion rate when displaying USD but charging INR |
-| `NEXT_PUBLIC_SITE_URL` | — | Canonical public site URL (used for OpenGraph metadata) |
-| `DISCORD_WEBHOOK_URL` | — | Discord channel webhook URL for tip alerts |
-| `TELEGRAM_BOT_TOKEN` | — | Telegram bot token for tip alerts |
-| `TELEGRAM_CHAT_ID` | — | Target Telegram chat ID |
-| `RESEND_API_KEY` | — | Resend API key for email alerts |
-| `NOTIFICATION_FROM_EMAIL` | — | Verified sender address for Resend (e.g. `alerts@yourdomain.com`) |
-| `NOTIFICATION_TO_EMAIL` | — | Your inbox address for tip alert emails |
+| `USD_TO_INR_RATE` | `85` | Conversion rate used when USD is enabled/converted |
+| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Canonical public URL (used for OAuth callback, share links, OpenGraph) |
+| `NEXT_PUBLIC_SUPPORT_EMAIL` | `hello@example.com` | Platform support contact email shown on policy pages |
+| `DISCORD_WEBHOOK_URL` | — | Optional Discord channel webhook for tip alerts |
+| `TELEGRAM_BOT_TOKEN` | — | Optional Telegram bot token for tip alerts |
+| `TELEGRAM_CHAT_ID` | — | Optional Telegram chat ID for tip alerts |
+| `RESEND_API_KEY` | — | Optional Resend API key for email alerts |
+| `NOTIFICATION_FROM_EMAIL` | — | Verified Resend sender (quote if containing `<...>`) |
+| `NOTIFICATION_TO_EMAIL` | — | Alert recipient inbox |
 
-Generate a strong `SESSION_SECRET`:
+> **Tip:** In `.env`, avoid spaces after `=` and wrap values containing `<` or `>` in double quotes (e.g. `"Buy Me a Chai <tips@yourdomain.com>"`).
 
-```bash
-openssl rand -hex 32
-```
+### 3. Push the database schema
 
-### 3. Provision PostgreSQL & push schema
-
-Using [Neon](https://neon.tech) or [Supabase](https://supabase.com):
-
-1. Create a free PostgreSQL database.
-2. Copy the pooled/direct connection string into `DATABASE_URL`.
-3. Push the Drizzle schema:
+Create the `creators`, `auth_identities`, `tips`, and `payouts` tables in PostgreSQL:
 
 ```bash
 npm run db:push
 ```
 
-### 4. Run locally
+### 4. Configure Google OAuth
+
+1. In [Google Cloud Console](https://console.cloud.google.com), create a project and configure the **Google Auth Platform / OAuth Consent Screen** (add your Gmail under **Test users** while in Testing mode).
+2. Create an **OAuth client ID** of type **Web application**:
+   - **Authorized JavaScript origins:** `http://localhost:3000`
+   - **Authorized redirect URIs:** `http://localhost:3000/api/auth/google/callback`
+3. Paste the Client ID and Secret into `.env`. (For production, add your live domain's origin and callback URI and publish the OAuth app.)
+
+### 5. Configure Razorpay (Test Mode first)
+
+1. Sign up at [dashboard.razorpay.com](https://dashboard.razorpay.com) and switch to **Test Mode**.
+2. Under **Settings → API Keys**, click **Generate Test Key** and paste the Key ID into both `RAZORPAY_KEY_ID` and `NEXT_PUBLIC_RAZORPAY_KEY_ID`, and the secret into `RAZORPAY_KEY_SECRET`.
+3. Generate `RAZORPAY_WEBHOOK_SECRET` with `openssl rand -hex 24`. Once deployed (or tunneled via `ngrok` / `cloudflared`), add a webhook pointing to `https://your-domain.com/api/webhooks/razorpay` for events `payment.captured`, `order.paid`, and `payment.failed`.
+
+### 6. Run locally
 
 ```bash
 npm run dev
 ```
 
-Visit `http://localhost:3000` for the tip jar and `http://localhost:3000/admin` for the dashboard.
+- Landing page: `http://localhost:3000`
+- Sign in / create page: `http://localhost:3000/login`
+- Creator dashboard: `http://localhost:3000/dashboard`
+- Platform admin: `http://localhost:3000/admin`
 
 Useful scripts:
 
-- `npm run typecheck` — Run TypeScript strict type checking (`tsc --noEmit`)
-- `npm run lint` — Run Next.js linting
+- `npm run typecheck` — Strict TypeScript check (`tsc --noEmit`)
+- `npm run lint` — ESLint check
 - `npm run build` — Production build check
 - `npm run db:generate` — Generate SQL migrations
-- `npm run db:push` — Push schema directly to Postgres
-
----
-
-## Razorpay Setup (Individual / Unregistered Indian Developers)
-
-You do **not** need a registered company or GST number to accept domestic INR tips via Razorpay as an individual developer (subject to Razorpay's current onboarding rules and applicable income-tax thresholds).
-
-1. **Create an account** on [Razorpay](https://razorpay.com) and select **Individual / Unregistered** during business type setup.
-2. **Complete KYC**:
-   - Individual PAN card
-   - Personal Indian savings bank account (name matching PAN)
-   - CKYC / Aadhaar verification and Video KYC if prompted
-   - Public website URL (deploy this app first so all 5 policy pages are live and linked in the footer)
-   - Describe your business clearly as **voluntary creator support / tips for independent software development and open-source maintenance** (not charitable contributions, not goods fulfillment).
-3. **Generate Test Keys** first:
-   - Dashboard → **Settings → API Keys → Generate Test Key**
-   - Paste `Key ID` into both `RAZORPAY_KEY_ID` and `NEXT_PUBLIC_RAZORPAY_KEY_ID`, and `Key Secret` into `RAZORPAY_KEY_SECRET`.
-4. **Configure Webhooks** (Test mode first, then repeat in Live mode):
-   - Dashboard → **Settings → Webhooks → Add New Webhook**
-   - **Webhook URL**: `https://your-domain.com/api/webhooks/razorpay`
-   - **Secret**: generate a strong random string and set it as `RAZORPAY_WEBHOOK_SECRET`
-   - **Active Events**:
-     - `payment.captured`
-     - `order.paid`
-     - `payment.failed`
-   - For local webhook testing, tunnel port `3000` using Cloudflare Tunnel (`cloudflared`) or `ngrok`.
-5. **Switch to Live Mode**:
-   - After KYC approval, switch Razorpay dashboard to **Live**, generate live API keys, recreate the webhook with a live secret, and update your deployment environment variables.
-
----
-
-## Enabling International Cards (USD) Later
-
-Out of the box, `RAZORPAY_ENABLE_USD=false`. Visitors can toggle to USD (`$`) to preview amounts, and the server transparently converts them to INR using `USD_TO_INR_RATE` before creating the Razorpay order.
-
-When you are ready to accept international cards directly in USD:
-
-1. Confirm all 5 policy pages are live with your real contact details and linked in the footer:
-   - `/about`
-   - `/contact`
-   - `/terms`
-   - `/privacy`
-   - `/refund`
-2. In the Razorpay Dashboard, open **Settings → International Payments** (or **Unlock International**) and complete the activation checklist.
-3. Once Razorpay approves international payments and USD settlement for your account, set:
-
-   ```env
-   RAZORPAY_ENABLE_USD=true
-   ```
-
-4. Redeploy. The tip form will immediately charge USD selections directly in USD (and hide the INR conversion fallback notice).
-
----
-
-## Notifications Setup (Optional)
-
-All notification channels run in parallel inside `src/lib/notifications.ts` via `Promise.allSettled`. Leave any channel's env vars empty to skip it.
-
-- **Discord**: Server Settings → Integrations → Webhooks → New Webhook → copy URL into `DISCORD_WEBHOOK_URL`.
-- **Telegram**: Create a bot with `@BotFather` for `TELEGRAM_BOT_TOKEN`, send the bot a message, and get your chat ID via `getUpdates` for `TELEGRAM_CHAT_ID`.
-- **Resend Email**: Verify a sender domain on [Resend](https://resend.com), create an API key, and set `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL`, and `NOTIFICATION_TO_EMAIL`.
-
----
-
-## Customization
-
-Edit [`src/config/site.ts`](src/config/site.ts) to update everything in one place:
-
-- `name`, `creatorName`, `handle`, `role`, `bio`
-- `location` (also displayed on `/contact` and `/terms` governing jurisdiction)
-- `email` (displayed on `/contact`, `/terms`, `/privacy`, and `/refund`)
-- `unit` (`singular`, `plural`, `emoji`, and `prices` in INR/USD)
-- `presetUnits` and `limits`
-- `socials` (`github`, `x`, `website`)
-
-Remember to replace all placeholder values (`Aarav Sharma`, `@yourhandle`, `hello@example.com`, social URLs) before submitting your site for Razorpay KYC review.
+- `npm run db:push` — Push schema to Postgres
 
 ---
 
@@ -215,20 +168,17 @@ Remember to replace all placeholder values (`Aarav Sharma`, `@yourhandle`, `hell
 
 1. Push this repository to GitHub.
 2. Import it into [Vercel](https://vercel.com) (framework preset: **Next.js**).
-3. Add all required environment variables from `.env.example` in **Project Settings → Environment Variables**.
-4. Deploy.
-5. Run `npm run db:push` once against your production `DATABASE_URL` (if not already pushed).
-6. Update your Razorpay webhook URL to `https://<your-production-domain>/api/webhooks/razorpay` and verify delivery logs inside Razorpay Dashboard.
-
-> **Note:** Build succeeds even without `DATABASE_URL` or Razorpay keys configured because database and Razorpay clients initialize lazily and public pages fall back gracefully when unconfigured.
+3. Add all environment variables from `.env.example` with your production `NEXT_PUBLIC_SITE_URL`.
+4. Add `https://<your-domain>/api/auth/google/callback` to your Google OAuth client and `https://<your-domain>/api/webhooks/razorpay` to your Razorpay webhooks.
+5. Push your schema to your production database (`npm run db:push`).
 
 ---
 
 ## Security Notes
 
-- Client-submitted payment amounts are never trusted; `resolveChargeAmount()` always computes charged amounts on the server.
+- Client-submitted payment amounts for chai units are never trusted — `create-order` derives the charge directly from the creator's saved `unitPriceInr` on the server.
 - Raw webhook bodies are read via `request.text()` before HMAC-SHA256 verification.
-- Checkout signatures, webhook signatures, admin passwords, and session tokens are compared using `crypto.timingSafeEqual`.
-- Secret environment variables are never prefixed with `NEXT_PUBLIC_`.
-- `/admin` never serializes tip rows or emails into unauthenticated HTML responses.
+- Checkout signatures, webhook signatures, admin passwords, session tokens, and OAuth states are verified using `crypto.timingSafeEqual`.
+- Uploaded media is MIME-checked, size-limited, center-cropped, and stored outside the database in Supabase Storage; previous files are automatically removed on replace/delete.
+- Secret keys (`SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_SECRET`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`) are strictly server-side.
 - CSV export neutralizes spreadsheet formula injection (`=`, `+`, `-`, `@`, tab, carriage return).

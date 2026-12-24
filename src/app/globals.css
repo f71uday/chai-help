@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-parchment: #FAF7F2;
+  --color-espresso: #12110F;
+  --color-surface-light: #FFFFFF;
+  --color-surface-dark: #1C1A17;
+  --color-border-light: #E7E0D5;
+  --color-border-dark: #2E2A25;
+  --color-chai: #B45309;
+  --color-chai-hover: #92400E;
+  --color-chai-dark: #D97706;
+  --color-chai-dark-hover: #F59E0B;
+}
+
+:root {
+  --bg: #FAF7F2;
+  --surface: #FFFFFF;
+  --surface-subtle: #F3EDE3;
+  --ink: #1C1917;
+  --ink-muted: #57534E;
+  --ink-subtle: #78716C;
+  --line: #E7E0D5;
+  --accent: #B45309;
+  --accent-hover: #92400E;
+  --accent-soft: #FEF3C7;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #12110F;
+  --surface: #1C1A17;
+  --surface-subtle: #25221E;
+  --ink: #F5EFE6;
+  --ink-muted: #A8A29E;
+  --ink-subtle: #8C857D;
+  --line: #2E2A25;
+  --accent: #D97706;
+  --accent-hover: #F59E0B;
+  --accent-soft: #2B2012;
+  color-scheme: dark;
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--ink);
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+/* Subtle selection styling */
+::selection {
+  background-color: rgba(180, 83, 9, 0.18);
+  color: inherit;
+}
+
+.dark ::selection {
+  background-color: rgba(217, 119, 6, 0.28);
+  color: #F5EFE6;
+}
+
+/* Calm checkmark draw animation for successful tip confirmation */
+@keyframes checkDraw {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes gentleFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-check-draw {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  animation: checkDraw 480ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+}
+
+.animate-gentle-in {
+  animation: gentleFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { siteConfig } from "@/config/site";
+import { eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { tips } from "@/db/schema";
+import { creators, tips } from "@/db/schema";
+import { computeFeeBreakdown } from "@/lib/creators-service";
 import {
   getPublicRazorpayKey,
   getRazorpayClient,
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       {
-        error: "Please check your tip details and try again.",
+        error: parsed.error.issues[0]?.message || "Please check your support details.",
         issues: parsed.error.flatten().fieldErrors,
       },
       { status: 400 }
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
     ].filter(Boolean);
     return NextResponse.json(
       {
-        error: `Payments are not configured yet (missing ${missing.join(" and ")}). Please check your environment variables.`,
+        error: `Payments aren't configured yet (missing ${missing.join(" and ")}).`,
         code: "NOT_CONFIGURED",
       },
       { status: 503 }
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
   }
 
   const {
+    creatorUsername,
     currency,
     amountMajor,
     units,
@@ -56,17 +58,40 @@ export async function POST(request: Request) {
     isPrivate,
   } = parsed.data;
 
-  // Always compute charge amount server-side — never trust client minor amounts
+  const db = getDb();
+  const [creator] = await db
+    .select()
+    .from(creators)
+    .where(eq(creators.username, creatorUsername))
+    .limit(1);
+
+  if (!creator || !creator.username) {
+    return NextResponse.json(
+      { error: "Creator page not found." },
+      { status: 404 }
+    );
+  }
+
+  // If supporter picked whole units, always derive the INR amount from the creator's saved price server-side
+  const serverAmountMajor =
+    currency === "INR" && typeof units === "number" && Number.isInteger(units) && units > 0
+      ? units * creator.unitPriceInr
+      : amountMajor;
+
   let resolved: ReturnType<typeof resolveChargeAmount>;
   try {
-    resolved = resolveChargeAmount(currency, amountMajor);
+    resolved = resolveChargeAmount(currency, serverAmountMajor);
   } catch (error) {
     console.error("[create-order] Failed to resolve charge amount:", error);
     return NextResponse.json(
-      { error: "Unable to calculate the tip amount." },
+      { error: "Unable to calculate the support amount." },
       { status: 400 }
     );
   }
+
+  const { platformFeeMinor, netAmountMinor } = computeFeeBreakdown(
+    resolved.chargeAmountMinor
+  );
 
   const receipt = `chai_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`.slice(
     0,
@@ -88,8 +113,9 @@ export async function POST(request: Request) {
       currency: resolved.chargeCurrency,
       receipt,
       notes: {
-        purpose: `Support for ${siteConfig.creatorName}`.slice(0, 250),
-        supporterName: (normalizedName ?? "Anonymous").slice(0, 80),
+        creatorUsername: creator.username.slice(0, 40),
+        purpose: `Support for ${creator.displayName}`.slice(0, 250),
+        supporterName: (normalizedName ?? "Someone").slice(0, 80),
         isPrivate: isPrivate ? "true" : "false",
         convertedFromUsd: resolved.convertedFromUsd ? "true" : "false",
         displayCurrency: resolved.displayCurrency,
@@ -97,12 +123,14 @@ export async function POST(request: Request) {
       },
     });
 
-    const db = getDb();
     const [inserted] = await db
       .insert(tips)
       .values({
+        creatorId: creator.id,
         razorpayOrderId: order.id,
         amount: resolved.chargeAmountMinor,
+        platformFeeMinor,
+        netAmountMinor,
         currency: resolved.chargeCurrency,
         displayAmount: resolved.displayAmountMinor,
         displayCurrency: resolved.displayCurrency,

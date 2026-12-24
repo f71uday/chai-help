@@ -1,196 +1,225 @@
 import React from "react";
-import { ArrowUpRight, Globe, MapPin } from "lucide-react";
-import { getUsdToInrRate, isUsdEnabled, siteConfig } from "@/config/site";
-import { formatMoney } from "@/lib/format";
-import {
-  EMPTY_TIP_STATS,
-  getPublicTipsAndStats,
-  type PublicTip,
-  type TipStats,
-} from "@/lib/tips-service";
-import { SupporterWall } from "@/components/SupporterWall";
-import { TipForm } from "@/components/TipForm";
+import Link from "next/link";
+import { ArrowRight, Heart, Share2, Sparkles } from "lucide-react";
+import { EXAMPLE_CREATORS } from "@/config/site";
+import { getCurrentCreator } from "@/lib/creator-auth";
+import { getFeaturedCreators } from "@/lib/creators-service";
+import { formatDisplayName } from "@/lib/format";
+import { ClaimUsernameForm } from "@/components/ClaimUsernameForm";
+import { CreatorAvatar } from "@/components/CreatorAvatar";
+import { CreatorBanner } from "@/components/CreatorBanner";
 
 export const dynamic = "force-dynamic";
 
-function CreatorAvatar({ name }: { name: string }) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const initials =
-    parts.length >= 2
-      ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-      : name.slice(0, 2).toUpperCase();
-
-  return (
-    <div
-      aria-hidden="true"
-      className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#E7E0D5] bg-[#F3E5D0] text-lg font-semibold tracking-tight text-[#7C4A15] dark:border-[#3A3024] dark:bg-[#2A2015] dark:text-[#E5B887]"
-    >
-      {initials}
-    </div>
-  );
-}
-
-function GithubIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
-    </svg>
-  );
-}
-
-function XIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-    </svg>
-  );
-}
-
 export default async function HomePage() {
-  let initialTips: PublicTip[] = [];
-  let stats: TipStats = EMPTY_TIP_STATS;
+  const [currentCreator, realCreators] = await Promise.all([
+    getCurrentCreator().catch(() => null),
+    getFeaturedCreators(6).catch(() => []),
+  ]);
 
-  try {
-    const result = await getPublicTipsAndStats();
-    initialTips = result.tips;
-    stats = result.stats;
-  } catch (error) {
-    console.warn("[home] Falling back to empty tips state:", error);
-  }
-
-  const usdEnabled = isUsdEnabled();
-  const usdToInrRate = getUsdToInrRate();
-
-  const socialLinks = [
-    siteConfig.socials.github
-      ? { id: "creator-github-link", label: "GitHub", href: siteConfig.socials.github, icon: "github" as const }
-      : null,
-    siteConfig.socials.x
-      ? { id: "creator-x-link", label: "X", href: siteConfig.socials.x, icon: "x" as const }
-      : null,
-    siteConfig.socials.website
-      ? { id: "creator-website-link", label: "Website", href: siteConfig.socials.website, icon: "website" as const }
-      : null,
-  ].filter(Boolean) as Array<{
-    id: string;
-    label: string;
-    href: string;
-    icon: "github" | "x" | "website";
-  }>;
-
-  const hasTotals = stats.totalCount > 0;
+  const hasRealCreators = realCreators.length > 0;
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start lg:gap-12">
-        {/* Right column on desktop, surfaced cleanly near the top on mobile */}
-        <div className="order-1 lg:order-2 lg:col-span-5 lg:sticky lg:top-24">
-          <TipForm usdEnabled={usdEnabled} usdToInrRate={usdToInrRate} />
+    <div className="w-full">
+      {/* Hero */}
+      <section className="mx-auto max-w-4xl px-4 pb-16 pt-16 text-center sm:px-6 sm:pb-24 sm:pt-24">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBF5EC] px-4 py-1.5 text-xs font-semibold text-[#444444] ring-1 ring-inset ring-[#EDE0CE] dark:bg-[#1E1813] dark:text-[#D6D3CB] dark:ring-[#332920]">
+          <Sparkles className="h-3.5 w-3.5 text-[#A8541A] dark:text-[#E5A362]" strokeWidth={2} aria-hidden="true" />
+          For creators, writers, artists, teachers &amp; anyone making things
+        </span>
+
+        <h1 className="mx-auto mt-6 max-w-2xl text-4xl font-extrabold tracking-tight text-[#222222] sm:text-6xl sm:leading-[1.08] dark:text-[#F5F4F0]">
+          Fund your creative work, one{" "}
+          <span className="relative inline-block">
+            <span className="relative z-10">chai</span>
+            <span
+              aria-hidden="true"
+              className="absolute bottom-1 left-0 right-0 h-3 -rotate-1 rounded-sm bg-[#E2B588]/65 dark:bg-[#D98A42]/35"
+            />
+          </span>{" "}
+          at a time.
+        </h1>
+
+        <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-[#666666] sm:text-lg dark:text-[#A9A69E]">
+          Accept support. Share a simple link. Start in under a minute — no store or subscriptions needed.
+        </p>
+
+        <div className="mt-9">
+          <ClaimUsernameForm
+            signedIn={Boolean(currentCreator)}
+            hasUsername={Boolean(currentCreator?.username)}
+          />
+          <p className="mt-3.5 text-xs text-[#888888] dark:text-[#7D7A72]">
+            It&apos;s free to create your page. Supporters pay quickly via UPI, cards &amp; netbanking.
+          </p>
         </div>
+      </section>
 
-        {/* Left column on desktop: Creator identity + stats + supporter wall */}
-        <div className="order-2 lg:order-1 lg:col-span-7">
-          <section aria-labelledby="creator-heading" className="pb-8 border-b border-[#E7E0D5] dark:border-[#2E2A25]">
-            <div className="flex items-start gap-4 sm:gap-5">
-              <CreatorAvatar name={siteConfig.creatorName} />
-              <div className="min-w-0 flex-1">
-                <h1
-                  id="creator-heading"
-                  className="text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-[28px] dark:text-[#F5EFE6]"
-                >
-                  {siteConfig.creatorName}
-                </h1>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#57534E] dark:text-[#A8A29E]">
-                  <span className="font-mono text-xs text-[#B45309] dark:text-[#F59E0B]">
-                    {siteConfig.handle}
-                  </span>
-                  <span aria-hidden="true" className="text-[#D6CCB9] dark:text-[#3A342C]">
-                    ·
-                  </span>
-                  <span>{siteConfig.role}</span>
-                </div>
-                <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-[#78716C] dark:text-[#8C857D]">
-                  <MapPin className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-                  {siteConfig.location}
-                </p>
-              </div>
-            </div>
-
-            <p className="mt-6 max-w-xl text-[15px] leading-relaxed text-[#3A3530] dark:text-[#D6D0C7]">
-              {siteConfig.bio}
+      {/* Simple 3-step explainer */}
+      <section className="border-y border-[#EDE0CE] bg-[#FBF5EC] py-16 sm:py-20 dark:border-[#332920] dark:bg-[#18130F]">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+          <div className="mx-auto max-w-xl text-center">
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#222222] sm:text-3xl dark:text-[#F5F4F0]">
+              Collect support in 3 easy steps
+            </h2>
+            <p className="mt-2.5 text-sm text-[#666666] sm:text-base dark:text-[#A9A69E]">
+              Everything stays simple so your audience can say thanks in two taps.
             </p>
+          </div>
 
-            {/* Social links */}
-            {socialLinks.length > 0 ? (
-              <div className="mt-5 flex flex-wrap items-center gap-2">
-                {socialLinks.map((social) => (
-                  <a
-                    key={social.id}
-                    id={social.id}
-                    href={social.href}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E0D5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#57534E] transition-colors hover:border-[#D5C9B6] hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:border-[#2E2A25] dark:bg-[#1C1A17] dark:text-[#A8A29E] dark:hover:border-[#443D35] dark:hover:text-[#F5EFE6]"
-                  >
-                    {social.icon === "github" ? (
-                      <GithubIcon className="h-3.5 w-3.5" />
-                    ) : social.icon === "x" ? (
-                      <XIcon className="h-3 w-3" />
-                    ) : (
-                      <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    )}
-                    {social.label}
-                    <ArrowUpRight className="h-3 w-3 opacity-60" strokeWidth={1.75} aria-hidden="true" />
-                  </a>
-                ))}
-              </div>
-            ) : null}
-
-            {/* Compact stats row */}
-            <dl className="mt-7 grid grid-cols-3 gap-4 border-t border-[#E7E0D5]/80 pt-5 dark:border-[#2E2A25]/80">
-              <div>
-                <dt className="text-[11px] font-medium uppercase tracking-wider text-[#78716C] dark:text-[#8C857D]">
-                  Supporters
-                </dt>
-                <dd className="mt-1 font-mono text-lg font-semibold text-[#1C1917] dark:text-[#F5EFE6]">
-                  {stats.totalCount}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-medium uppercase tracking-wider text-[#78716C] dark:text-[#8C857D]">
-                  {siteConfig.unit.plural}
-                </dt>
-                <dd className="mt-1 font-mono text-lg font-semibold text-[#1C1917] dark:text-[#F5EFE6]">
-                  {stats.totalUnits}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-medium uppercase tracking-wider text-[#78716C] dark:text-[#8C857D]">
-                  Received
-                </dt>
-                <dd className="mt-1 font-mono text-lg font-semibold text-[#1C1917] dark:text-[#F5EFE6]">
-                  {hasTotals ? (
-                    <span className="flex flex-wrap items-baseline gap-x-2">
-                      {stats.totalInrMinor > 0 || stats.totalUsdMinor === 0 ? (
-                        <span>{formatMoney(stats.totalInrMinor, "INR")}</span>
-                      ) : null}
-                      {stats.totalUsdMinor > 0 ? (
-                        <span className="text-sm font-medium text-[#57534E] dark:text-[#A8A29E]">
-                          {formatMoney(stats.totalUsdMinor, "USD")}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : (
-                    formatMoney(0, "INR")
-                  )}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <SupporterWall tips={initialTips} />
+          <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-3">
+            {[
+              {
+                icon: Sparkles,
+                title: "1. Claim your page",
+                body: "Sign in with Google, pick your link, add a short bio, and set your chai price.",
+              },
+              {
+                icon: Share2,
+                title: "2. Share your link",
+                body: "Drop your page link in your bio, videos, newsletter, posts, or anywhere people follow you.",
+              },
+              {
+                icon: Heart,
+                title: "3. Get supported",
+                body: "People send you chais with a kind note — no login required for them, and you see every rupee in your dashboard.",
+              },
+            ].map((step) => {
+              const Icon = step.icon;
+              return (
+                <div
+                  key={step.title}
+                  className="rounded-3xl border border-[#EDE0CE] bg-[#FFFFFF] p-7 dark:border-[#332920] dark:bg-[#1E1813]"
+                >
+                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#A8541A] text-[#FFFFFF]">
+                    <Icon className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+                  </span>
+                  <h3 className="mt-5 text-base font-bold text-[#222222] dark:text-[#F5F4F0]">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#666666] dark:text-[#A9A69E]">
+                    {step.body}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* Creator showcase */}
+      <section className="mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-24">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#222222] sm:text-3xl dark:text-[#F5F4F0]">
+              {hasRealCreators ? "Creators on Buy Me a Chai" : "See what your page looks like"}
+            </h2>
+            <p className="mt-1.5 text-sm text-[#666666] dark:text-[#A9A69E]">
+              {hasRealCreators
+                ? "Discover people sharing their work and send them a chai."
+                : "Example pages showing how simple, warm, and welcoming every creator link feels."}
+            </p>
+          </div>
+          {!hasRealCreators ? (
+            <span className="rounded-full bg-[#FBF5EC] px-3 py-1 text-xs font-medium text-[#666666] ring-1 ring-inset ring-[#EDE0CE] dark:bg-[#1E1813] dark:text-[#A9A69E] dark:ring-[#332920]">
+              Example previews
+            </span>
+          ) : null}
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {hasRealCreators
+            ? realCreators.map((creator) => {
+                return (
+                  <Link
+                    key={creator.id}
+                    href={`/${creator.username}`}
+                    className="group overflow-hidden rounded-3xl border border-[#EDE0CE] bg-[#FFFFFF] transition-transform hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/[0.04] dark:border-[#332920] dark:bg-[#1E1813] dark:hover:border-[#45423A]"
+                  >
+                    <CreatorBanner
+                      coverUrl={creator.coverUrl}
+                      coverColor={creator.coverColor}
+                      heightClass="h-20"
+                    />
+                    <div className="px-6 pb-6">
+                      <div className="relative z-10 -mt-8 flex items-end justify-between">
+                        <CreatorAvatar
+                          src={creator.avatarUrl}
+                          name={creator.displayName}
+                          sizeClass="h-16 w-16"
+                          textClass="text-lg"
+                          className="border-4 border-[#FFFFFF] dark:border-[#1E1813]"
+                        />
+                        <span className="rounded-full bg-[#FBF5EC] px-2.5 py-1 text-xs font-semibold text-[#555555] dark:bg-[#25241F] dark:text-[#D6D3CB]">
+                          ₹{creator.unitPriceInr} / chai
+                        </span>
+                      </div>
+                      <h3 className="mt-3 text-base font-bold text-[#222222] group-hover:underline dark:text-[#F5F4F0]">
+                        {formatDisplayName(creator.displayName)}
+                      </h3>
+                      <p className="text-xs font-medium text-[#888888] dark:text-[#8C8980]">
+                        /{creator.username} · {creator.supportersCount}{" "}
+                        {creator.supportersCount === 1 ? "supporter" : "supporters"}
+                      </p>
+                      {creator.bio ? (
+                        <p className="mt-2.5 line-clamp-2 text-sm text-[#666666] dark:text-[#A9A69E]">
+                          {creator.bio}
+                        </p>
+                      ) : null}
+                    </div>
+                  </Link>
+                );
+              })
+            : EXAMPLE_CREATORS.map((example) => (
+                <div
+                  key={example.username}
+                  className="overflow-hidden rounded-3xl border border-[#EDE0CE] bg-[#FFFFFF] dark:border-[#332920] dark:bg-[#1E1813]"
+                >
+                  <div
+                    className="h-20 w-full"
+                    style={{ backgroundColor: example.coverColor }}
+                  />
+                  <div className="px-6 pb-6">
+                    <div className="-mt-8 flex items-end justify-between">
+                      <div className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-[#FFFFFF] bg-[#222222] text-lg font-extrabold text-[#D98A42] dark:border-[#1E1813]">
+                        {example.initials}
+                      </div>
+                      <span className="rounded-full bg-[#FBF5EC] px-2.5 py-1 text-xs font-semibold text-[#555555] dark:bg-[#25241F] dark:text-[#D6D3CB]">
+                        {example.category}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 text-base font-bold text-[#222222] dark:text-[#F5F4F0]">
+                      {example.displayName}
+                    </h3>
+                    <p className="text-xs font-medium text-[#888888] dark:text-[#8C8980]">
+                      buymeachai/{example.username} · {example.supportersCount} supporters
+                    </p>
+                    <p className="mt-2.5 text-sm leading-relaxed text-[#666666] dark:text-[#A9A69E]">
+                      {example.bio}
+                    </p>
+                  </div>
+                </div>
+              ))}
+        </div>
+
+        {/* Bottom CTA */}
+        <div className="mt-16 rounded-3xl bg-[#A8541A] px-6 py-12 text-center sm:px-10">
+          <h2 className="text-2xl font-extrabold tracking-tight text-[#FFFFFF] sm:text-3xl">
+            Ready to start collecting support?
+          </h2>
+          <p className="mx-auto mt-2.5 max-w-md text-sm font-medium text-[#FBF3E7]/90 sm:text-base">
+            Set up your free Buy Me a Chai page in less than a minute.
+          </p>
+          <Link
+            id="bottom-cta-btn"
+            href={currentCreator ? (currentCreator.username ? "/dashboard" : "/onboarding") : "/login"}
+            className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#FFFFFF] px-7 py-3.5 text-sm font-bold text-[#7A3B12] transition-transform hover:bg-[#FBF3E7] active:scale-[0.98]"
+          >
+            {currentCreator ? "Go to my dashboard" : "Start my page"}
+            <ArrowRight className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

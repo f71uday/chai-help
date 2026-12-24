@@ -1,21 +1,10 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AlertCircle,
-  Coffee,
-  Globe,
-  Info,
-  Loader2,
-  Lock,
-  Minus,
-  Plus,
-  RotateCcw,
-  ShieldCheck,
-} from "lucide-react";
+import { AlertCircle, Coffee, Info, Loader2, RotateCcw } from "lucide-react";
 import { siteConfig, type SupportedCurrency } from "@/config/site";
-import { formatMoney } from "@/lib/format";
+import { formatDisplayName, formatMoney } from "@/lib/format";
 import type { PublicTip } from "@/lib/tips-service";
 
 declare global {
@@ -45,14 +34,9 @@ interface RazorpayCheckoutOptions {
   name: string;
   description: string;
   order_id: string;
-  prefill?: {
-    name?: string;
-    email?: string;
-  };
+  prefill?: { name?: string };
   notes?: Record<string, string>;
-  theme?: {
-    color?: string;
-  };
+  theme?: { color?: string };
   modal?: {
     ondismiss?: () => void;
     escape?: boolean;
@@ -63,7 +47,10 @@ interface RazorpayCheckoutOptions {
 
 interface RazorpayCheckoutInstance {
   open: () => void;
-  on: (event: "payment.failed", callback: (response: RazorpayFailureResponse) => void) => void;
+  on: (
+    event: "payment.failed",
+    callback: (response: RazorpayFailureResponse) => void
+  ) => void;
 }
 
 interface CreateOrderResponse {
@@ -72,9 +59,7 @@ interface CreateOrderResponse {
   currency: SupportedCurrency;
   displayAmount: number;
   displayCurrency: SupportedCurrency;
-  convertedFromUsd: boolean;
   keyId: string;
-  tipId: string;
   error?: string;
   code?: string;
 }
@@ -87,24 +72,22 @@ interface VerifyPaymentResponse {
 
 interface ConfirmedReceipt {
   paymentId: string;
-  displayAmountMinor: number;
-  displayCurrency: SupportedCurrency;
-  chargedAmountMinor: number;
-  chargedCurrency: SupportedCurrency;
-  convertedFromUsd: boolean;
-  units: number | null;
+  amountMinor: number;
+  currency: SupportedCurrency;
+  units: number;
   supporterName: string | null;
 }
 
 interface TipFormProps {
+  creatorUsername: string;
+  creatorDisplayName: string;
+  unitPriceInr: number;
   usdEnabled: boolean;
-  usdToInrRate: number;
   onSuccess?: (tip: PublicTip) => void;
 }
 
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
-const MESSAGE_MAX_LENGTH = 400;
-const NAME_MAX_LENGTH = 80;
+const PRESETS = [1, 3, 5] as const;
 
 let razorpayScriptPromise: Promise<boolean> | null = null;
 
@@ -118,7 +101,9 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
         `script[src="${RAZORPAY_SCRIPT_URL}"]`
       );
       if (existing) {
-        existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
+        existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), {
+          once: true,
+        });
         existing.addEventListener("error", () => resolve(false), { once: true });
         return;
       }
@@ -138,44 +123,34 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
   return razorpayScriptPromise;
 }
 
-export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
+export function TipForm({
+  creatorUsername,
+  creatorDisplayName,
+  unitPriceInr,
+  usdEnabled,
+  onSuccess,
+}: TipFormProps) {
   const router = useRouter();
-  const customInputRef = useRef<HTMLInputElement | null>(null);
-
   const [currency, setCurrency] = useState<SupportedCurrency>("INR");
-  const [units, setUnits] = useState<number>(siteConfig.presetUnits[1] ?? 3);
-  const [isCustom, setIsCustom] = useState(false);
-  const [customAmount, setCustomAmount] = useState<string>("");
-
+  const [units, setUnits] = useState<number>(3);
+  const [customQty, setCustomQty] = useState<string>("3");
   const [supporterName, setSupporterName] = useState("");
-  const [supporterEmail, setSupporterEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [isPrivate, setIsPrivate] = useState(false);
-
-  const [status, setStatus] = useState<"idle" | "creating" | "verifying" | "success">("idle");
+  const [status, setStatus] = useState<"idle" | "creating" | "verifying" | "success">(
+    "idle"
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSetupHint, setIsSetupHint] = useState(false);
   const [receipt, setReceipt] = useState<ConfirmedReceipt | null>(null);
 
-  const unitPrice = siteConfig.unit.prices[currency];
-  const limits = siteConfig.limits[currency];
-  const currencySymbol = currency === "INR" ? "₹" : "$";
-  const maxUnitsForLimit = Math.max(1, Math.floor(limits.max / unitPrice));
+  const unitPrice = currency === "USD" ? siteConfig.unit.prices.USD : unitPriceInr;
+  const maxUnits = Math.max(
+    1,
+    Math.min(1000, Math.floor(siteConfig.limits[currency].max / unitPrice))
+  );
 
-  const activeAmountMajor = useMemo(() => {
-    if (isCustom) {
-      const parsed = Number(customAmount);
-      return Number.isFinite(parsed) ? parsed : 0;
-    }
-    return units * unitPrice;
-  }, [isCustom, customAmount, units, unitPrice]);
-
+  const activeAmountMajor = useMemo(() => units * unitPrice, [units, unitPrice]);
   const activeAmountMinor = Math.round(activeAmountMajor * 100);
-  const estimatedInrMinor = useMemo(() => {
-    if (currency !== "USD" || usdEnabled || activeAmountMajor <= 0) return null;
-    return Math.round(activeAmountMajor * usdToInrRate * 100);
-  }, [currency, usdEnabled, activeAmountMajor, usdToInrRate]);
-
   const isBusy = status === "creating" || status === "verifying";
 
   function clearError() {
@@ -183,44 +158,26 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
     setIsSetupHint(false);
   }
 
-  function handleCurrencyChange(next: SupportedCurrency) {
-    if (next === currency) return;
-    setCurrency(next);
-    clearError();
-    if (isCustom) {
-      const nextPrice = siteConfig.unit.prices[next];
-      setCustomAmount(String(units * nextPrice));
-    }
-  }
-
   function handleSelectPreset(preset: number) {
-    setIsCustom(false);
     setUnits(preset);
+    setCustomQty(String(preset));
     clearError();
   }
 
-  function handleStepUnits(delta: number) {
-    setIsCustom(false);
-    setUnits((prev) => Math.max(1, Math.min(maxUnitsForLimit, prev + delta)));
+  function handleCustomQtyChange(raw: string) {
+    const digitsOnly = raw.replace(/[^0-9]/g, "");
+    setCustomQty(digitsOnly);
     clearError();
-  }
-
-  function handleEnableCustom() {
-    setIsCustom(true);
-    if (!customAmount) {
-      setCustomAmount(String(units * unitPrice));
+    const parsed = Number(digitsOnly);
+    if (Number.isInteger(parsed) && parsed >= 1) {
+      setUnits(Math.min(maxUnits, parsed));
     }
-    clearError();
-    window.setTimeout(() => {
-      customInputRef.current?.focus();
-    }, 0);
   }
 
-  function handleResetForm() {
+  function handleReset() {
     setReceipt(null);
     setStatus("idle");
     setMessage("");
-    setIsPrivate(false);
     clearError();
   }
 
@@ -228,21 +185,18 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
     event.preventDefault();
     clearError();
 
-    if (!Number.isFinite(activeAmountMajor) || activeAmountMajor <= 0) {
-      setErrorMessage("Please enter a valid amount to continue.");
+    const finalQty = Number(customQty);
+    if (!Number.isInteger(finalQty) || finalQty < 1 || finalQty > maxUnits) {
+      setErrorMessage(`Please enter a number of chais between 1 and ${maxUnits}.`);
       return;
     }
 
-    if (activeAmountMajor < limits.min || activeAmountMajor > limits.max) {
+    const totalMajor = finalQty * unitPrice;
+    const limits = siteConfig.limits[currency];
+    if (totalMajor < limits.min || totalMajor > limits.max) {
       setErrorMessage(
-        `Please enter an amount between ${formatMoney(limits.min * 100, currency)} and ${formatMoney(limits.max * 100, currency)}.`
+        `Amount must be between ${formatMoney(limits.min * 100, currency)} and ${formatMoney(limits.max * 100, currency)}.`
       );
-      return;
-    }
-
-    const trimmedEmail = supporterEmail.trim();
-    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setErrorMessage("Please enter a valid email address or leave it blank.");
       return;
     }
 
@@ -254,77 +208,69 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            creatorUsername,
             currency,
-            amountMajor: Number(activeAmountMajor.toFixed(2)),
-            units: isCustom ? undefined : units,
+            amountMajor: totalMajor,
+            units: finalQty,
             supporterName: supporterName.trim() || undefined,
-            supporterEmail: trimmedEmail || undefined,
             message: message.trim() || undefined,
-            isPrivate,
+            isPrivate: false,
           }),
         }),
         loadRazorpayCheckoutScript(),
       ]);
 
-      const orderData = (await orderResponse.json().catch(() => ({}))) as Partial<CreateOrderResponse>;
+      const orderData = (await orderResponse
+        .json()
+        .catch(() => ({}))) as Partial<CreateOrderResponse>;
 
       if (!orderResponse.ok) {
         if (orderResponse.status === 503 || orderData.code === "NOT_CONFIGURED") {
           setIsSetupHint(true);
-          setErrorMessage(
-            orderData.error ||
-              "Payments aren't configured yet. Add DATABASE_URL and Razorpay API keys to your environment to test checkout."
-          );
-        } else {
-          setErrorMessage(
-            orderData.error || "Could not start checkout right now. Please try again."
-          );
         }
+        setErrorMessage(
+          orderData.error || "Could not start checkout right now. Please try again."
+        );
         setStatus("idle");
         return;
       }
 
       if (!scriptLoaded || !window.Razorpay) {
         setErrorMessage(
-          "Could not load the Razorpay checkout script. Please check your connection or ad blocker and try again."
+          "Could not load Razorpay checkout. Please check your connection or ad blocker."
         );
         setStatus("idle");
         return;
       }
 
-      if (!orderData.orderId || !orderData.keyId || !orderData.amount || !orderData.currency) {
+      if (
+        !orderData.orderId ||
+        !orderData.keyId ||
+        !orderData.amount ||
+        !orderData.currency
+      ) {
         setErrorMessage("Received an incomplete order response from the server.");
         setStatus("idle");
         return;
       }
 
-      const displayAmountMinor = orderData.displayAmount ?? activeAmountMinor;
-      const displayCurrency = orderData.displayCurrency ?? currency;
       const chargedAmountMinor = orderData.amount;
       const chargedCurrency = orderData.currency;
-      const convertedFromUsd = Boolean(orderData.convertedFromUsd);
-      const selectedUnits = isCustom ? null : units;
       const submittedName = supporterName.trim() || null;
 
-      const options: RazorpayCheckoutOptions = {
+      const razorpayInstance = new window.Razorpay({
         key: orderData.keyId,
         amount: chargedAmountMinor,
         currency: chargedCurrency,
         name: siteConfig.name,
-        description: selectedUnits
-          ? `${selectedUnits} ${selectedUnits === 1 ? siteConfig.unit.singular : siteConfig.unit.plural} for ${siteConfig.creatorName}`
-          : `Support for ${siteConfig.creatorName}`,
+        description: `${finalQty} ${finalQty === 1 ? "chai" : "chais"} for ${creatorDisplayName}`,
         order_id: orderData.orderId,
-        prefill: {
-          name: submittedName ?? undefined,
-          email: trimmedEmail || undefined,
-        },
+        prefill: { name: submittedName ?? undefined },
         notes: {
-          purpose: `Voluntary support for ${siteConfig.creatorName}`,
+          creator: creatorUsername,
+          purpose: `Voluntary support for ${creatorDisplayName}`,
         },
-        theme: {
-          color: "#B45309",
-        },
+        theme: { color: "#A8541A" },
         modal: {
           escape: true,
           backdropclose: false,
@@ -337,7 +283,7 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
           clearError();
 
           try {
-            const verifyResponse = await fetch("/api/payments/verify", {
+            const verifyRes = await fetch("/api/payments/verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -347,14 +293,14 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
               }),
             });
 
-            const verifyData = (await verifyResponse
+            const verifyData = (await verifyRes
               .json()
               .catch(() => ({}))) as VerifyPaymentResponse;
 
-            if (!verifyResponse.ok || !verifyData.ok) {
+            if (!verifyRes.ok || !verifyData.ok) {
               setErrorMessage(
                 verifyData.error ||
-                  "Payment was received, but we could not verify it immediately. If you were charged, it will be reconciled shortly via webhook."
+                  "Payment was received, but could not be confirmed immediately. It will sync shortly."
               );
               setStatus("idle");
               return;
@@ -362,12 +308,9 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
 
             setReceipt({
               paymentId: response.razorpay_payment_id,
-              displayAmountMinor,
-              displayCurrency,
-              chargedAmountMinor,
-              chargedCurrency,
-              convertedFromUsd,
-              units: selectedUnits,
+              amountMinor: chargedAmountMinor,
+              currency: chargedCurrency,
+              units: finalQty,
               supporterName: submittedName,
             });
             setStatus("success");
@@ -378,26 +321,25 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
             router.refresh();
           } catch {
             setErrorMessage(
-              "Network error while confirming your payment. Please check your receipt or refresh in a moment."
+              "Network error while confirming your payment. Please refresh in a moment."
             );
             setStatus("idle");
           }
         },
-      };
+      });
 
-      const razorpayInstance = new window.Razorpay(options);
       razorpayInstance.on("payment.failed", (failure) => {
         const detail = failure.error?.description?.trim();
         setErrorMessage(
           detail
             ? `Payment did not go through: ${detail}`
-            : "Payment did not go through. No amount was captured — feel free to try again."
+            : "Payment did not go through. No amount was captured."
         );
         setStatus("idle");
       });
       razorpayInstance.open();
     } catch {
-      setErrorMessage("Could not reach the server. Please check your connection and try again.");
+      setErrorMessage("Could not reach the server. Please try again.");
       setStatus("idle");
     }
   }
@@ -406,67 +348,46 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
     return (
       <div
         id="tip-confirmation-card"
-        className="animate-gentle-in rounded-2xl border border-[#E7E0D5] bg-[#FFFFFF] p-6 shadow-sm shadow-[#1C1917]/[0.03] sm:p-7 dark:border-[#2E2A25] dark:bg-[#1C1A17] dark:shadow-none"
+        className="animate-gentle-in rounded-3xl border border-[#EDE0CE] bg-[#FFFFFF] p-7 text-center shadow-sm shadow-black/[0.04] dark:border-[#332920] dark:bg-[#1E1813] dark:shadow-none"
       >
-        <div className="flex flex-col items-center py-4 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full border border-[#D9E2D2] bg-[#EFF4EB] text-[#3E5C32] dark:border-[#2F3F29] dark:bg-[#1E261A] dark:text-[#9FC68F]">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="h-7 w-7"
-              aria-hidden="true"
-            >
-              <path
-                d="M5.5 12.75L9.75 17L18.5 7.5"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="animate-check-draw"
-              />
-            </svg>
-          </div>
-
-          <h2 className="mt-5 text-xl font-semibold tracking-tight text-[#1C1917] dark:text-[#F5EFE6]">
-            Thank you{receipt.supporterName ? `, ${receipt.supporterName}` : ""}
-          </h2>
-          <p className="mt-2 max-w-xs text-sm leading-relaxed text-[#57534E] dark:text-[#A8A29E]">
-            Your support of{" "}
-            <span className="font-mono font-medium text-[#1C1917] dark:text-[#F5EFE6]">
-              {formatMoney(receipt.displayAmountMinor, receipt.displayCurrency)}
-            </span>
-            {receipt.units
-              ? ` (${receipt.units} ${receipt.units === 1 ? siteConfig.unit.singular : siteConfig.unit.plural})`
-              : ""}{" "}
-            has been verified and added to the wall.
-          </p>
-
-          <dl className="mt-6 w-full space-y-2.5 rounded-xl border border-[#E7E0D5] bg-[#FAF7F2] px-4 py-3.5 text-left text-xs dark:border-[#2E2A25] dark:bg-[#151412]">
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-[#78716C] dark:text-[#8C857D]">Receipt ID</dt>
-              <dd className="truncate font-mono font-medium text-[#1C1917] dark:text-[#F5EFE6]">
-                {receipt.paymentId}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-[#78716C] dark:text-[#8C857D]">Charged</dt>
-              <dd className="font-mono font-medium text-[#1C1917] dark:text-[#F5EFE6]">
-                {formatMoney(receipt.chargedAmountMinor, receipt.chargedCurrency)}
-                {receipt.convertedFromUsd ? " (INR equiv.)" : ""}
-              </dd>
-            </div>
-          </dl>
-
-          <button
-            id="tip-send-another-btn"
-            type="button"
-            onClick={handleResetForm}
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#E7E0D5] bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:border-[#2E2A25] dark:bg-[#25221E] dark:text-[#F5EFE6] dark:hover:bg-[#2E2A25]"
-          >
-            <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            Send another {siteConfig.unit.singular}
-          </button>
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#A8541A] text-[#FFFFFF]">
+          <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7" aria-hidden="true">
+            <path
+              d="M5.5 12.75L9.75 17L18.5 7.5"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="animate-check-draw"
+            />
+          </svg>
         </div>
+
+        <h2 className="mt-5 text-xl font-extrabold tracking-tight text-[#222222] dark:text-[#F5F4F0]">
+          Thank you{receipt.supporterName ? `, ${receipt.supporterName}` : ""}!
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-[#666666] dark:text-[#A9A69E]">
+          You sent{" "}
+          <span className="font-bold text-[#222222] dark:text-[#F5F4F0]">
+            {receipt.units} {receipt.units === 1 ? "chai" : "chais"}
+          </span>{" "}
+          ({formatMoney(receipt.amountMinor, receipt.currency)}) to{" "}
+          {creatorDisplayName}.
+        </p>
+
+        <p className="mt-4 rounded-2xl bg-[#FBF5EC] px-4 py-2.5 font-mono text-xs text-[#666666] dark:bg-[#14100D] dark:text-[#A9A69E]">
+          Receipt: {receipt.paymentId}
+        </p>
+
+        <button
+          id="tip-send-another-btn"
+          type="button"
+          onClick={handleReset}
+          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#EDE0CE] bg-[#FFFFFF] px-5 py-3 text-sm font-bold text-[#222222] transition-colors hover:bg-[#FBF5EC] dark:border-[#332920] dark:bg-[#25241F] dark:text-[#F5F4F0] dark:hover:bg-[#332920]"
+        >
+          <RotateCcw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          Buy another chai
+        </button>
       </div>
     );
   }
@@ -476,326 +397,169 @@ export function TipForm({ usdEnabled, usdToInrRate, onSuccess }: TipFormProps) {
       id="tip-form"
       onSubmit={handleSubmit}
       noValidate
-      className="rounded-2xl border border-[#E7E0D5] bg-[#FFFFFF] p-6 shadow-sm shadow-[#1C1917]/[0.03] sm:p-7 dark:border-[#2E2A25] dark:bg-[#1C1A17] dark:shadow-none"
+      className="rounded-3xl border border-[#EDE0CE] bg-[#FFFFFF] p-6 shadow-sm shadow-black/[0.04] sm:p-7 dark:border-[#332920] dark:bg-[#1E1813] dark:shadow-none"
     >
-      {/* Header + Currency Toggle */}
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-[#1C1917] dark:text-[#F5EFE6]">
-            Send a {siteConfig.unit.singular}
-          </h2>
-          <p className="mt-0.5 text-xs text-[#78716C] dark:text-[#8C857D]">
-            {currencySymbol}
-            {unitPrice} per {siteConfig.unit.singular}
-          </p>
-        </div>
+        <h2 className="text-xl font-extrabold tracking-tight text-[#222222] dark:text-[#F5F4F0]">
+          Buy{" "}
+          <span className="text-[#A8541A] dark:text-[#E5A362]">
+            {formatDisplayName(creatorDisplayName.split(" ")[0])}
+          </span>{" "}
+          a chai
+        </h2>
 
-        <div
-          role="group"
-          aria-label="Select currency"
-          className="inline-flex rounded-lg border border-[#E7E0D5] bg-[#FAF7F2] p-0.5 dark:border-[#2E2A25] dark:bg-[#151412]"
-        >
-          <button
-            id="currency-inr-btn"
-            type="button"
-            aria-pressed={currency === "INR"}
-            onClick={() => handleCurrencyChange("INR")}
-            className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 ${
-              currency === "INR"
-                ? "bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#25221E] dark:text-[#F5EFE6]"
-                : "text-[#78716C] hover:text-[#1C1917] dark:text-[#8C857D] dark:hover:text-[#F5EFE6]"
-            }`}
+        {usdEnabled ? (
+          <div
+            role="group"
+            aria-label="Currency"
+            className="inline-flex rounded-full bg-[#FBF5EC] p-0.5 ring-1 ring-inset ring-[#EDE0CE] dark:bg-[#14100D] dark:ring-[#332920]"
           >
-            INR ₹
-          </button>
-          <button
-            id="currency-usd-btn"
-            type="button"
-            aria-pressed={currency === "USD"}
-            onClick={() => handleCurrencyChange("USD")}
-            className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 ${
-              currency === "USD"
-                ? "bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#25221E] dark:text-[#F5EFE6]"
-                : "text-[#78716C] hover:text-[#1C1917] dark:text-[#8C857D] dark:hover:text-[#F5EFE6]"
-            }`}
-          >
-            USD $
-          </button>
-        </div>
-      </div>
-
-      {/* Honest INR fallback notice when international USD isn't active */}
-      {currency === "USD" && !usdEnabled ? (
-        <div
-          id="usd-fallback-notice"
-          className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#E7DCC9] bg-[#FBF6EC] px-3.5 py-2.5 text-xs leading-relaxed text-[#6E4B1B] dark:border-[#3D301C] dark:bg-[#221B11] dark:text-[#DFC08F]"
-        >
-          <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          <span>
-            International cards pending activation — USD amounts are charged in equivalent INR
-            {estimatedInrMinor ? (
-              <>
-                {" "}
-                (<span className="font-mono font-medium">≈ {formatMoney(estimatedInrMinor, "INR")}</span> at ₹{usdToInrRate}/USD)
-              </>
-            ) : null}
-            .
-          </span>
-        </div>
-      ) : null}
-
-      {/* Preset Units + Stepper */}
-      <div className="mt-5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-            Choose amount
-          </span>
-          <button
-            id="toggle-custom-amount-btn"
-            type="button"
-            onClick={() => (isCustom ? handleSelectPreset(units) : handleEnableCustom())}
-            className="text-xs font-medium text-[#B45309] transition-colors hover:text-[#92400E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:text-[#F59E0B] dark:hover:text-[#FBBF24]"
-          >
-            {isCustom ? `Back to ${siteConfig.unit.plural}` : "Custom amount"}
-          </button>
-        </div>
-
-        {!isCustom ? (
-          <div className="mt-2.5 space-y-2.5">
-            <div className="grid grid-cols-3 gap-2">
-              {siteConfig.presetUnits.map((preset) => {
-                const selected = !isCustom && units === preset;
-                return (
-                  <button
-                    key={preset}
-                    id={`preset-unit-${preset}`}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleSelectPreset(preset)}
-                    className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 ${
-                      selected
-                        ? "border-[#B45309] bg-[#FEF7EC] text-[#1C1917] dark:border-[#D97706] dark:bg-[#2A2013] dark:text-[#F5EFE6]"
-                        : "border-[#E7E0D5] bg-[#FAF7F2]/70 text-[#57534E] hover:border-[#D5C9B6] hover:text-[#1C1917] dark:border-[#2E2A25] dark:bg-[#151412] dark:text-[#A8A29E] dark:hover:border-[#443D35] dark:hover:text-[#F5EFE6]"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1 text-sm font-semibold">
-                      <Coffee className="h-3.5 w-3.5 text-[#B45309] dark:text-[#F59E0B]" strokeWidth={1.9} aria-hidden="true" />
-                      {preset}
-                    </span>
-                    <span className="mt-0.5 font-mono text-[11px] text-[#78716C] dark:text-[#8C857D]">
-                      {formatMoney(preset * unitPrice * 100, currency)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-between rounded-xl border border-[#E7E0D5] bg-[#FAF7F2]/70 px-3 py-2 dark:border-[#2E2A25] dark:bg-[#151412]">
-              <span className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Quantity
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  id="unit-decrement-btn"
-                  type="button"
-                  onClick={() => handleStepUnits(-1)}
-                  disabled={units <= 1}
-                  aria-label={`Decrease ${siteConfig.unit.singular} count`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E7E0D5] bg-[#FFFFFF] text-[#1C1917] transition-colors hover:bg-[#F3EDE3] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:border-[#2E2A25] dark:bg-[#1C1A17] dark:text-[#F5EFE6] dark:hover:bg-[#25221E]"
-                >
-                  <Minus className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-                </button>
-                <span
-                  id="unit-count-display"
-                  aria-live="polite"
-                  className="min-w-[2.25rem] text-center font-mono text-sm font-semibold text-[#1C1917] dark:text-[#F5EFE6]"
-                >
-                  {units}
-                </span>
-                <button
-                  id="unit-increment-btn"
-                  type="button"
-                  onClick={() => handleStepUnits(1)}
-                  disabled={units >= maxUnitsForLimit}
-                  aria-label={`Increase ${siteConfig.unit.singular} count`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E7E0D5] bg-[#FFFFFF] text-[#1C1917] transition-colors hover:bg-[#F3EDE3] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:border-[#2E2A25] dark:bg-[#1C1A17] dark:text-[#F5EFE6] dark:hover:bg-[#25221E]"
-                >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-2.5">
-            <label htmlFor="custom-amount-input" className="sr-only">
-              Custom amount in {currency}
-            </label>
-            <div className="relative flex items-center">
-              <span className="pointer-events-none absolute left-3.5 font-mono text-sm font-medium text-[#78716C] dark:text-[#8C857D]">
-                {currencySymbol}
-              </span>
-              <input
-                ref={customInputRef}
-                id="custom-amount-input"
-                type="number"
-                inputMode="decimal"
-                step="any"
-                min={limits.min}
-                max={limits.max}
-                value={customAmount}
-                onChange={(e) => {
-                  setCustomAmount(e.target.value);
+            {(["INR", "USD"] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={currency === code}
+                onClick={() => {
+                  setCurrency(code);
                   clearError();
                 }}
-                placeholder={`${limits.min} – ${limits.max}`}
-                className="w-full rounded-xl border border-[#E7E0D5] bg-[#FAF7F2]/70 py-2.5 pl-8 pr-4 font-mono text-sm font-medium text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#B45309] focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#B45309]/15 dark:border-[#2E2A25] dark:bg-[#151412] dark:text-[#F5EFE6] dark:placeholder:text-[#6B655E] dark:focus:border-[#D97706] dark:focus:bg-[#1C1A17] dark:focus:ring-[#D97706]/20"
-              />
-            </div>
-            <p className="mt-1.5 font-mono text-[11px] text-[#78716C] dark:text-[#8C857D]">
-              Range: {formatMoney(limits.min * 100, currency)} – {formatMoney(limits.max * 100, currency)}
-            </p>
+                className={`rounded-full px-2.5 py-1 text-xs font-bold transition-colors ${
+                  currency === code
+                    ? "bg-[#222222] text-[#FFFFFF] dark:bg-[#D98A42] dark:text-[#1A130D]"
+                    : "text-[#666666] hover:text-[#222222] dark:text-[#A9A69E]"
+                }`}
+              >
+                {code === "INR" ? "₹" : "$"}
+              </button>
+            ))}
           </div>
-        )}
+        ) : null}
       </div>
 
-      {/* Guest Fields */}
-      <div className="mt-5 space-y-3.5">
+      {/* Iconic Buy Me a Coffee inline selector: ☕ × [1] [3] [5] [qty] */}
+      <div className="mt-5 flex items-center justify-between gap-2 rounded-2xl border border-[#E6CCB0] bg-[#FBF3E7] px-4 py-3.5 dark:border-[#4A3422] dark:bg-[#241B13]">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#A8541A] text-[#FFFFFF]">
+            <Coffee className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+          </span>
+          <span className="text-base font-bold text-[#666666] dark:text-[#C5C0B4]">
+            ×
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {PRESETS.map((preset) => {
+            const selected = Number(customQty) === preset;
+            return (
+              <button
+                key={preset}
+                id={`preset-unit-${preset}`}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => handleSelectPreset(preset)}
+                className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#222222]/30 sm:h-11 sm:w-11 ${
+                  selected
+                    ? "bg-[#222222] text-[#FFFFFF] dark:bg-[#D98A42] dark:text-[#1A130D]"
+                    : "border border-[#E6DFCE] bg-[#FFFFFF] text-[#222222] hover:border-[#222222] dark:border-[#3D392E] dark:bg-[#1E1813] dark:text-[#F5F4F0] dark:hover:border-[#D98A42]"
+                }`}
+              >
+                {preset}
+              </button>
+            );
+          })}
+
+          <label htmlFor="custom-qty-input" className="sr-only">
+            Custom number of chais
+          </label>
+          <input
+            id="custom-qty-input"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={3}
+            value={customQty}
+            onChange={(e) => handleCustomQtyChange(e.target.value)}
+            placeholder="10"
+            className="h-10 w-12 rounded-xl border border-[#E6DFCE] bg-[#FFFFFF] text-center text-sm font-extrabold text-[#222222] placeholder:font-semibold placeholder:text-[#B5B0A4] focus:border-[#222222] focus:outline-none sm:h-11 sm:w-14 dark:border-[#3D392E] dark:bg-[#1E1813] dark:text-[#F5F4F0] dark:focus:border-[#D98A42]"
+          />
+        </div>
+      </div>
+
+      <p className="mt-2 text-right text-xs font-medium text-[#888888] dark:text-[#8C8980]">
+        {formatMoney(unitPrice * 100, currency)} each
+      </p>
+
+      {/* Clean, minimal supporter inputs */}
+      <div className="mt-4 space-y-3">
         <div>
-          <label
-            htmlFor="supporter-name-input"
-            className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E]"
-          >
-            Name <span className="font-normal text-[#78716C] dark:text-[#8C857D]">(optional)</span>
+          <label htmlFor="supporter-name-input" className="sr-only">
+            Name or @handle
           </label>
           <input
             id="supporter-name-input"
             type="text"
-            maxLength={NAME_MAX_LENGTH}
+            maxLength={80}
             autoComplete="name"
             value={supporterName}
             onChange={(e) => setSupporterName(e.target.value)}
-            placeholder="Your name or @handle"
-            className="mt-1.5 w-full rounded-xl border border-[#E7E0D5] bg-[#FAF7F2]/70 px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#A8A29E] transition-colors focus:border-[#B45309] focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#B45309]/15 dark:border-[#2E2A25] dark:bg-[#151412] dark:text-[#F5EFE6] dark:placeholder:text-[#6B655E] dark:focus:border-[#D97706] dark:focus:bg-[#1C1A17] dark:focus:ring-[#D97706]/20"
+            placeholder="Name or @yoursocial (optional)"
+            className="w-full rounded-2xl border border-[#EDE0CE] bg-[#FBF5EC] px-4 py-3 text-sm text-[#222222] placeholder:text-[#9A968E] transition-colors focus:border-[#222222] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#332920] dark:bg-[#14100D] dark:text-[#F5F4F0] dark:placeholder:text-[#66635C] dark:focus:border-[#D98A42] dark:focus:bg-[#1E1813]"
           />
         </div>
 
         <div>
-          <label
-            htmlFor="supporter-email-input"
-            className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E]"
-          >
-            Email for receipt{" "}
-            <span className="font-normal text-[#78716C] dark:text-[#8C857D]">(optional, never shown publicly)</span>
+          <label htmlFor="supporter-message-input" className="sr-only">
+            Say something nice
           </label>
-          <input
-            id="supporter-email-input"
-            type="email"
-            autoComplete="email"
-            value={supporterEmail}
-            onChange={(e) => {
-              setSupporterEmail(e.target.value);
-              clearError();
-            }}
-            placeholder="you@example.com"
-            className="mt-1.5 w-full rounded-xl border border-[#E7E0D5] bg-[#FAF7F2]/70 px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#A8A29E] transition-colors focus:border-[#B45309] focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#B45309]/15 dark:border-[#2E2A25] dark:bg-[#151412] dark:text-[#F5EFE6] dark:placeholder:text-[#6B655E] dark:focus:border-[#D97706] dark:focus:bg-[#1C1A17] dark:focus:ring-[#D97706]/20"
-          />
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="supporter-message-input"
-              className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E]"
-            >
-              Say something nice{" "}
-              <span className="font-normal text-[#78716C] dark:text-[#8C857D]">(optional)</span>
-            </label>
-            <span
-              aria-live="polite"
-              className="font-mono text-[11px] text-[#78716C] dark:text-[#8C857D]"
-            >
-              {message.length}/{MESSAGE_MAX_LENGTH}
-            </span>
-          </div>
           <textarea
             id="supporter-message-input"
             rows={3}
-            maxLength={MESSAGE_MAX_LENGTH}
+            maxLength={400}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Share what helped you, or just say hi."
-            className="mt-1.5 w-full resize-none rounded-xl border border-[#E7E0D5] bg-[#FAF7F2]/70 px-3.5 py-2.5 text-sm leading-relaxed text-[#1C1917] placeholder:text-[#A8A29E] transition-colors focus:border-[#B45309] focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#B45309]/15 dark:border-[#2E2A25] dark:bg-[#151412] dark:text-[#F5EFE6] dark:placeholder:text-[#6B655E] dark:focus:border-[#D97706] dark:focus:bg-[#1C1A17] dark:focus:ring-[#D97706]/20"
+            placeholder="Say something nice... (optional)"
+            className="w-full resize-none rounded-2xl border border-[#EDE0CE] bg-[#FBF5EC] px-4 py-3 text-sm leading-relaxed text-[#222222] placeholder:text-[#9A968E] transition-colors focus:border-[#222222] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#332920] dark:bg-[#14100D] dark:text-[#F5F4F0] dark:placeholder:text-[#66635C] dark:focus:border-[#D98A42] dark:focus:bg-[#1E1813]"
           />
         </div>
-
-        <label
-          htmlFor="supporter-private-checkbox"
-          className="flex cursor-pointer items-center gap-2.5 select-none text-xs text-[#57534E] dark:text-[#A8A29E]"
-        >
-          <input
-            id="supporter-private-checkbox"
-            type="checkbox"
-            checked={isPrivate}
-            onChange={(e) => setIsPrivate(e.target.checked)}
-            className="h-4 w-4 rounded border-[#D5C9B6] text-[#B45309] accent-[#B45309] focus:ring-2 focus:ring-[#B45309]/30 dark:border-[#3E372F] dark:accent-[#D97706]"
-          />
-          <span className="inline-flex items-center gap-1.5">
-            <Lock className="h-3 w-3 text-[#78716C] dark:text-[#8C857D]" strokeWidth={1.75} aria-hidden="true" />
-            Keep my message private
-          </span>
-        </label>
       </div>
 
-      {/* Inline error or developer setup hint */}
       {errorMessage ? (
         <div
           id="tip-form-error"
           role="alert"
-          className={`mt-4 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs leading-relaxed ${
+          className={`mt-4 flex items-start gap-2 rounded-2xl px-4 py-3 text-xs leading-relaxed ${
             isSetupHint
-              ? "border-[#E7DCC9] bg-[#FBF6EC] text-[#6E4B1B] dark:border-[#3D301C] dark:bg-[#221B11] dark:text-[#DFC08F]"
-              : "border-[#E5C9C5] bg-[#FDF4F3] text-[#8B322A] dark:border-[#4A2724] dark:bg-[#261615] dark:text-[#F0ABA5]"
+              ? "bg-[#FBF3E7] text-[#7A3B12] ring-1 ring-inset ring-[#E6CCB0] dark:bg-[#241B13] dark:text-[#F2B880] dark:ring-[#4A3422]"
+              : "bg-[#FEF2F2] text-[#991B1B] ring-1 ring-inset ring-[#FECACA] dark:bg-[#2A1515] dark:text-[#FCA5A5] dark:ring-[#4A2020]"
           }`}
         >
           {isSetupHint ? (
-            <Info className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           ) : (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           )}
-          <div>
-            <p>{errorMessage}</p>
-            {isSetupHint ? (
-              <p className="mt-1.5 font-mono text-[11px] opacity-85">
-                Required env: DATABASE_URL, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, NEXT_PUBLIC_RAZORPAY_KEY_ID
-              </p>
-            ) : null}
-          </div>
+          <span>{errorMessage}</span>
         </div>
       ) : null}
 
-      {/* Submit */}
       <button
         id="tip-submit-btn"
         type="submit"
         disabled={isBusy}
-        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#B45309] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#92400E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-65 dark:bg-[#D97706] dark:text-[#12110F] dark:hover:bg-[#F59E0B] dark:focus-visible:ring-[#F59E0B]/50 dark:focus-visible:ring-offset-[#1C1A17]"
+        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#A8541A] px-6 py-3.5 text-[15px] font-extrabold text-[#FFFFFF] transition-transform hover:bg-[#8F4513] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#222222]/30"
       >
         {isBusy ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} aria-hidden="true" />
-            {status === "verifying" ? "Verifying payment..." : "Opening checkout..."}
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            {status === "verifying" ? "Confirming..." : "Opening Razorpay..."}
           </>
         ) : (
-          <>
-            Support {activeAmountMinor > 0 ? formatMoney(activeAmountMinor, currency) : ""}
-          </>
+          <>Support {formatMoney(activeAmountMinor, currency)}</>
         )}
       </button>
 
-      {/* Honest payment method note */}
-      <p className="mt-3.5 flex items-center justify-center gap-1.5 text-center text-[11px] leading-relaxed text-[#78716C] dark:text-[#8C857D]">
-        <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-        <span>Supports UPI, Indian cards &amp; netbanking via Razorpay. No account required.</span>
+      <p className="mt-3 text-center text-[11px] text-[#888888] dark:text-[#7D7A72]">
+        UPI, cards &amp; netbanking · No account needed
       </p>
     </form>
   );

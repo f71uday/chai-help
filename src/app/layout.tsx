@@ -10,7 +10,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
 const jetBrainsMono = JetBrains_Mono({
@@ -25,20 +25,20 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: `${siteConfig.name} — Support ${siteConfig.creatorName}`,
+    default: `${siteConfig.name} — ${siteConfig.tagline}`,
     template: `%s · ${siteConfig.name}`,
   },
   description: siteConfig.bio,
   openGraph: {
     type: "website",
     siteName: siteConfig.name,
-    title: `${siteConfig.name} — Support ${siteConfig.creatorName}`,
+    title: `${siteConfig.name} — ${siteConfig.tagline}`,
     description: siteConfig.bio,
     url: siteUrl,
   },
   twitter: {
     card: "summary",
-    title: `${siteConfig.name} — Support ${siteConfig.creatorName}`,
+    title: `${siteConfig.name} — ${siteConfig.tagline}`,
     description: siteConfig.bio,
   },
 };
@@ -71,7 +71,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-screen bg-[#FAF7F2] font-sans text-[#1C1917] antialiased dark:bg-[#12110F] dark:text-[#F5EFE6]">
+      <body className="min-h-screen bg-[#FFFFFF] font-sans text-[#222222] antialiased dark:bg-[#121210] dark:text-[#F5F4F0]">
         <ThemeProvider>
           <div className="flex min-h-screen flex-col">
             <Navbar />

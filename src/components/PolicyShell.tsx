@@ -15,27 +15,27 @@ export function PolicyShell({ title, description, updatedAt, children }: PolicyS
       <Link
         id="policy-back-home"
         href="/"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#57534E] transition-colors hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:text-[#A8A29E] dark:hover:text-[#F59E0B]"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#666666] transition-colors hover:text-[#222222] dark:text-[#A9A69E] dark:hover:text-[#D98A42]"
       >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-        Back to support page
+        <ArrowLeft className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+        Back home
       </Link>
 
-      <header className="mt-8 border-b border-[#E7E0D5] pb-8 dark:border-[#2E2A25]">
-        <h1 className="text-3xl font-semibold tracking-tight text-[#1C1917] sm:text-4xl dark:text-[#F5EFE6]">
+      <header className="mt-8 border-b border-[#EDE0CE] pb-8 dark:border-[#332920]">
+        <h1 className="text-3xl font-extrabold tracking-tight text-[#222222] sm:text-4xl dark:text-[#F5F4F0]">
           {title}
         </h1>
-        <p className="mt-3 text-base leading-relaxed text-[#57534E] dark:text-[#A8A29E]">
+        <p className="mt-3 text-base leading-relaxed text-[#666666] dark:text-[#A9A69E]">
           {description}
         </p>
         {updatedAt ? (
-          <p className="mt-4 font-mono text-xs text-[#78716C] dark:text-[#8C857D]">
+          <p className="mt-4 font-mono text-xs text-[#888888] dark:text-[#7D7A72]">
             Last updated: {updatedAt}
           </p>
         ) : null}
       </header>
 
-      <div className="mt-8 space-y-6 text-[15px] leading-7 text-[#3A3530] dark:text-[#D6D0C7] [&_a]:font-medium [&_a]:text-[#B45309] [&_a]:underline [&_a]:decoration-[#B45309]/35 [&_a]:underline-offset-4 hover:[&_a]:decoration-[#B45309] dark:[&_a]:text-[#F59E0B] dark:[&_a]:decoration-[#F59E0B]/35 [&_code]:rounded [&_code]:bg-[#F3EDE3] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] dark:[&_code]:bg-[#25221E] [&_h2]:pt-4 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-[#1C1917] dark:[&_h2]:text-[#F5EFE6] [&_h3]:pt-2 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:text-[#1C1917] dark:[&_h3]:text-[#F5EFE6] [&_li]:pl-1 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_section]:space-y-3 [&_strong]:font-semibold [&_strong]:text-[#1C1917] dark:[&_strong]:text-[#F5EFE6] [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
+      <div className="mt-8 space-y-6 text-[15px] leading-7 text-[#444444] dark:text-[#D6D3CB] [&_a]:font-semibold [&_a]:text-[#222222] [&_a]:underline [&_a]:decoration-[#C97A3E] [&_a]:decoration-2 [&_a]:underline-offset-4 dark:[&_a]:text-[#D98A42] [&_code]:rounded [&_code]:bg-[#FBF5EC] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] dark:[&_code]:bg-[#25241F] [&_h2]:pt-4 [&_h2]:text-lg [&_h2]:font-extrabold [&_h2]:tracking-tight [&_h2]:text-[#222222] dark:[&_h2]:text-[#F5F4F0] [&_h3]:pt-2 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-[#222222] dark:[&_h3]:text-[#F5F4F0] [&_li]:pl-1 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_section]:space-y-3 [&_strong]:font-bold [&_strong]:text-[#222222] dark:[&_strong]:text-[#F5F4F0] [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
         {children}
       </div>
     </article>

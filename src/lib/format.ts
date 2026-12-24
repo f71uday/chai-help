@@ -1,6 +1,26 @@
 import type { SupportedCurrency } from "@/config/site";
 
 /**
+ * Formats all-lowercase or all-uppercase display names into clean Title Case
+ * (e.g. "uday singh" -> "Uday Singh") while preserving intentional mixed-case
+ * brand or creator names (e.g. "TorrentX", "iPhone", "McDonald").
+ */
+export function formatDisplayName(name: string | null | undefined): string {
+  const trimmed = name?.trim() ?? "";
+  if (!trimmed) return "";
+
+  const isAllLower = trimmed === trimmed.toLowerCase();
+  const isAllUpper = trimmed === trimmed.toUpperCase();
+  if (!isAllLower && !isAllUpper) {
+    return trimmed;
+  }
+
+  return trimmed
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (ch) => ch.toUpperCase());
+}
+
+/**
  * Formats an integer amount in smallest currency unit (paise / cents) for display.
  */
 export function formatMoney(

@@ -1,9 +1,11 @@
 import React from "react";
 import Link from "next/link";
 import { siteConfig } from "@/config/site";
+import { getCurrentCreator } from "@/lib/creator-auth";
 import { ThemeToggle } from "./ThemeToggle";
+import { CreatorAvatar } from "./CreatorAvatar";
 
-function ChaiCupMark({ className }: { className?: string }) {
+export function ChaiCupMark({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -12,79 +14,101 @@ function ChaiCupMark({ className }: { className?: string }) {
       className={className}
       aria-hidden="true"
     >
-      {/* Subtle geometric steam */}
       <path
-        d="M9 4.5C9 3.6 9.8 3.2 9.8 2.25"
+        d="M8.75 4.75C8.75 3.7 9.6 3.3 9.6 2.25"
         stroke="currentColor"
-        strokeWidth="1.6"
+        strokeWidth="1.9"
         strokeLinecap="round"
       />
       <path
-        d="M13 4.5C13 3.6 13.8 3.2 13.8 2.25"
+        d="M12.75 4.75C12.75 3.7 13.6 3.3 13.6 2.25"
         stroke="currentColor"
-        strokeWidth="1.6"
+        strokeWidth="1.9"
         strokeLinecap="round"
       />
-      {/* Ceramic/kulhad-inspired cup silhouette */}
       <path
-        d="M5 8.5H16.5V14.25C16.5 17.1495 14.1495 19.5 11.25 19.5H10.25C7.35051 19.5 5 17.1495 5 14.25V8.5Z"
+        d="M4.75 8.5H16.25V14.25C16.25 17.15 13.9 19.5 11 19.5H10C7.1 19.5 4.75 17.15 4.75 14.25V8.5Z"
         stroke="currentColor"
-        strokeWidth="1.75"
+        strokeWidth="2"
         strokeLinejoin="round"
       />
-      {/* Handle */}
       <path
-        d="M16.5 10.25H18.25C19.6307 10.25 20.75 11.3693 20.75 12.75C20.75 14.1307 19.6307 15.25 18.25 15.25H16.4"
+        d="M16.25 10.25H18C19.38 10.25 20.5 11.37 20.5 12.75C20.5 14.13 19.38 15.25 18 15.25H16.15"
         stroke="currentColor"
-        strokeWidth="1.75"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {/* Chai liquid line */}
       <path
-        d="M7.5 11.75H14"
+        d="M7.5 12.25H13.5"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="1.7"
         strokeLinecap="round"
-        opacity="0.55"
+        opacity="0.6"
       />
     </svg>
   );
 }
 
-export function Navbar() {
+export async function Navbar() {
+  const creator = await getCurrentCreator().catch(() => null);
+
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E7E0D5]/85 bg-[#FAF7F2]/90 backdrop-blur-md dark:border-[#2E2A25]/85 dark:bg-[#12110F]/90">
-      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-[#EDE0CE] bg-[#FFFFFF]/90 backdrop-blur-md dark:border-[#332920] dark:bg-[#14100D]/90">
+      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
           id="nav-brand-link"
           href="/"
-          className="group inline-flex items-center gap-2.5 rounded-lg py-1 pr-2 text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:text-[#F5EFE6] dark:focus-visible:ring-[#F59E0B]/40"
+          className="inline-flex items-center gap-2.5 rounded-full py-1 pr-2 text-[#222222] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#222222]/25 dark:text-[#F5F4F0] dark:focus-visible:ring-[#D98A42]/50"
         >
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E7E0D5] bg-[#FFFFFF] text-[#B45309] transition-colors group-hover:border-[#B45309]/40 dark:border-[#2E2A25] dark:bg-[#1C1A17] dark:text-[#F59E0B] dark:group-hover:border-[#F59E0B]/40">
-            <ChaiCupMark className="h-[18px] w-[18px]" />
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#A8541A] text-[#FFFFFF] shadow-xs">
+            <ChaiCupMark className="h-5 w-5" />
           </span>
-          <span className="text-[15px] font-semibold tracking-tight">{siteConfig.name}</span>
+          <span className="text-[15px] font-bold tracking-tight">
+            {siteConfig.name}
+          </span>
         </Link>
 
-        <nav aria-label="Primary navigation" className="flex items-center gap-1 sm:gap-2">
-          <Link
-            id="nav-about-link"
-            href="/about"
-            className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-[#57534E] transition-colors hover:bg-[#F3EDE3] hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:text-[#A8A29E] dark:hover:bg-[#1C1A17] dark:hover:text-[#F5EFE6]"
-          >
-            About
-          </Link>
-          <Link
-            id="nav-contact-link"
-            href="/contact"
-            className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-[#57534E] transition-colors hover:bg-[#F3EDE3] hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:text-[#A8A29E] dark:hover:bg-[#1C1A17] dark:hover:text-[#F5EFE6]"
-          >
-            Contact
-          </Link>
-          <div className="ml-1.5 pl-1.5 border-l border-[#E7E0D5] dark:border-[#2E2A25]">
-            <ThemeToggle />
-          </div>
+        <nav
+          aria-label="Primary navigation"
+          className="flex items-center gap-2 sm:gap-2.5"
+        >
+          {creator ? (
+            <>
+              <Link
+                id="nav-dashboard-link"
+                href={creator.username ? "/dashboard" : "/onboarding"}
+                className="inline-flex items-center gap-2 rounded-full bg-[#A8541A] px-4 py-2 text-sm font-bold text-[#FFFFFF] transition-colors hover:bg-[#8F4513] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#222222]/30"
+              >
+                <CreatorAvatar
+                  src={creator.avatarUrl}
+                  name={creator.displayName}
+                  sizeClass="h-5 w-5"
+                  textClass="text-[10px]"
+                  fallbackClassName="bg-[#FFFFFF]/25 text-[#FFFFFF]"
+                />
+                <span>Dashboard</span>
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                id="nav-login-link"
+                href="/login"
+                className="rounded-full px-3.5 py-2 text-sm font-semibold text-[#222222] transition-colors hover:bg-[#F4F2ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#222222]/20 dark:text-[#F5F4F0] dark:hover:bg-[#1E1813]"
+              >
+                Log in
+              </Link>
+              <Link
+                id="nav-signup-link"
+                href="/login"
+                className="rounded-full bg-[#A8541A] px-4 py-2 text-sm font-bold text-[#FFFFFF] transition-colors hover:bg-[#8F4513] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#222222]/30"
+              >
+                Sign up
+              </Link>
+            </>
+          )}
+          <ThemeToggle />
         </nav>
       </div>
     </header>

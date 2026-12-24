@@ -14,27 +14,22 @@ export function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="mt-auto border-t border-[#E7E0D5] bg-[#FAF7F2] dark:border-[#2E2A25] dark:bg-[#12110F]">
-      <div className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-[#1C1917] dark:text-[#F5EFE6]">
-            {siteConfig.creatorName}
-          </p>
-          <p className="text-xs text-[#78716C] dark:text-[#8C857D]">
-            © {year} · Voluntary creator support processed securely via Razorpay.
-          </p>
-        </div>
+    <footer className="mt-auto border-t border-[#EDE0CE] bg-[#FBF5EC] dark:border-[#332920] dark:bg-[#14100D]">
+      <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-7 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <p className="text-xs text-[#666666] dark:text-[#8C8980]">
+          © {year} {siteConfig.name} · Voluntary support processed securely via Razorpay.
+        </p>
 
         <nav
           aria-label="Footer policy links"
-          className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#57534E] dark:text-[#A8A29E]"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#666666] dark:text-[#A9A69E]"
         >
           {POLICY_LINKS.map((item) => (
             <Link
               key={item.href}
               id={item.id}
               href={item.href}
-              className="transition-colors hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:hover:text-[#F59E0B]"
+              className="transition-colors hover:text-[#222222] dark:hover:text-[#D98A42]"
             >
               {item.label}
             </Link>
@@ -42,7 +37,7 @@ export function Footer() {
           <Link
             id="footer-admin-link"
             href="/admin"
-            className="text-[#78716C] transition-colors hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]/40 dark:text-[#78716C] dark:hover:text-[#F5EFE6]"
+            className="text-[#888888] transition-colors hover:text-[#222222] dark:text-[#7D7A72] dark:hover:text-[#F5F4F0]"
           >
             Admin
           </Link>

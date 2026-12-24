@@ -1,12 +1,13 @@
 import { and, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { tips, type Tip } from "@/db/schema";
+import { creators, tips, type Tip } from "@/db/schema";
 
 export type CurrencyCode = "INR" | "USD";
 export type TipStatus = "created" | "paid" | "failed";
 
 export interface PublicTip {
   id: string;
+  creatorId: string | null;
   razorpayOrderId: string;
   razorpayPaymentId: string | null;
   amount: number;
@@ -23,6 +24,11 @@ export interface PublicTip {
 }
 
 export interface AdminTip extends PublicTip {
+  creatorUsername: string | null;
+  creatorDisplayName: string | null;
+  platformFeeMinor: number;
+  netAmountMinor: number;
+  payoutId: string | null;
   supporterEmail: string | null;
   isHidden: boolean;
   status: TipStatus;
@@ -55,6 +61,7 @@ function normalizeStatus(value: string): TipStatus {
 export function toPublicTip(tip: Tip): PublicTip {
   return {
     id: tip.id,
+    creatorId: tip.creatorId ?? null,
     razorpayOrderId: tip.razorpayOrderId,
     razorpayPaymentId: tip.razorpayPaymentId ?? null,
     amount: tip.amount,
@@ -63,7 +70,6 @@ export function toPublicTip(tip: Tip): PublicTip {
     displayCurrency: normalizeCurrency(tip.displayCurrency),
     units: tip.units ?? null,
     supporterName: tip.supporterName?.trim() || null,
-    // Never expose private note text in public payloads
     message: tip.isPrivate ? null : tip.message?.trim() || null,
     isPrivate: tip.isPrivate,
     paymentMethod: tip.paymentMethod ?? null,
@@ -72,9 +78,21 @@ export function toPublicTip(tip: Tip): PublicTip {
   };
 }
 
-export function toAdminTip(tip: Tip): AdminTip {
+export function toAdminTip(
+  tip: Tip,
+  creatorMeta?: { username: string | null; displayName: string | null }
+): AdminTip {
   return {
     id: tip.id,
+    creatorId: tip.creatorId ?? null,
+    creatorUsername: creatorMeta?.username ?? null,
+    creatorDisplayName: creatorMeta?.displayName ?? null,
+    platformFeeMinor: tip.platformFeeMinor,
+    netAmountMinor:
+      tip.netAmountMinor > 0
+        ? tip.netAmountMinor
+        : Math.max(0, tip.amount - tip.platformFeeMinor),
+    payoutId: tip.payoutId ?? null,
     razorpayOrderId: tip.razorpayOrderId,
     razorpayPaymentId: tip.razorpayPaymentId ?? null,
     amount: tip.amount,
@@ -99,7 +117,9 @@ function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
 
-function computeStats(rows: Array<{ amount: number; currency: string; units: number | null }>): TipStats {
+function computeStats(
+  rows: Array<{ amount: number; currency: string; units: number | null }>
+): TipStats {
   let totalInrMinor = 0;
   let totalUsdMinor = 0;
   let totalUnits = 0;
@@ -123,7 +143,10 @@ function computeStats(rows: Array<{ amount: number; currency: string; units: num
   };
 }
 
-export async function getPublicTipsAndStats(limit = 50): Promise<{
+export async function getPublicTipsAndStats(
+  limit = 50,
+  creatorId?: string
+): Promise<{
   tips: PublicTip[];
   stats: TipStats;
 }> {
@@ -132,7 +155,13 @@ export async function getPublicTipsAndStats(limit = 50): Promise<{
   }
 
   const db = getDb();
-  const visiblePaidCondition = and(eq(tips.status, "paid"), eq(tips.isHidden, false));
+  const visiblePaidCondition = creatorId
+    ? and(
+        eq(tips.creatorId, creatorId),
+        eq(tips.status, "paid"),
+        eq(tips.isHidden, false)
+      )
+    : and(eq(tips.status, "paid"), eq(tips.isHidden, false));
 
   const [visibleRows, statsRows] = await Promise.all([
     db
@@ -177,7 +206,11 @@ export async function getAdminTipsAndStats(filters?: {
   const conditions = [];
 
   const statusFilter = filters?.status?.trim().toLowerCase();
-  if (statusFilter === "created" || statusFilter === "paid" || statusFilter === "failed") {
+  if (
+    statusFilter === "created" ||
+    statusFilter === "paid" ||
+    statusFilter === "failed"
+  ) {
     conditions.push(eq(tips.status, statusFilter));
   }
 
@@ -197,7 +230,7 @@ export async function getAdminTipsAndStats(filters?: {
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [rows, paidStatsRows] = await Promise.all([
+  const [rows, paidStatsRows, creatorRows] = await Promise.all([
     whereClause
       ? db
           .select()
@@ -214,10 +247,30 @@ export async function getAdminTipsAndStats(filters?: {
       })
       .from(tips)
       .where(eq(tips.status, "paid")),
+    db
+      .select({
+        id: creators.id,
+        username: creators.username,
+        displayName: creators.displayName,
+      })
+      .from(creators),
   ]);
 
+  const creatorMap = new Map<
+    string,
+    { username: string | null; displayName: string | null }
+  >();
+  for (const c of creatorRows) {
+    creatorMap.set(c.id, {
+      username: c.username ?? null,
+      displayName: c.displayName ?? null,
+    });
+  }
+
   return {
-    tips: rows.map(toAdminTip),
+    tips: rows.map((r) =>
+      toAdminTip(r, r.creatorId ? creatorMap.get(r.creatorId) : undefined)
+    ),
     stats: computeStats(paidStatsRows),
     databaseConfigured: true,
   };
@@ -228,8 +281,31 @@ export async function getAllAdminTipsForExport(): Promise<AdminTip[]> {
     return [];
   }
   const db = getDb();
-  const rows = await db.select().from(tips).orderBy(desc(tips.createdAt));
-  return rows.map(toAdminTip);
+  const [rows, creatorRows] = await Promise.all([
+    db.select().from(tips).orderBy(desc(tips.createdAt)),
+    db
+      .select({
+        id: creators.id,
+        username: creators.username,
+        displayName: creators.displayName,
+      })
+      .from(creators),
+  ]);
+
+  const creatorMap = new Map<
+    string,
+    { username: string | null; displayName: string | null }
+  >();
+  for (const c of creatorRows) {
+    creatorMap.set(c.id, {
+      username: c.username ?? null,
+      displayName: c.displayName ?? null,
+    });
+  }
+
+  return rows.map((r) =>
+    toAdminTip(r, r.creatorId ? creatorMap.get(r.creatorId) : undefined)
+  );
 }
 
 export async function markTipPaidIdempotent(input: {
@@ -266,7 +342,6 @@ export async function markTipPaidIdempotent(input: {
     return { tip: null, shouldNotify: false };
   }
 
-  // Atomically claim notification exactly once across callback + webhook races
   const [claimed] = await db
     .update(tips)
     .set({ notifiedAt: new Date() })
@@ -289,7 +364,6 @@ export async function markTipFailed(
 
   const db = getDb();
 
-  // Never downgrade an already paid tip if a delayed failure event arrives
   const [updated] = await db
     .update(tips)
     .set({

@@ -18,7 +18,7 @@ export function isDatabaseConfigured(): boolean {
 
 /**
  * Lazily creates and caches the Drizzle PostgreSQL client.
- * Using a lazy initializer keeps `next build` working when DATABASE_URL is unset.
+ * Tuned for Supabase PgBouncer transaction poolers (port 6543).
  */
 export function getDb(): DatabaseInstance {
   if (globalForDb.__chaiJarDb) {
@@ -32,11 +32,15 @@ export function getDb(): DatabaseInstance {
     );
   }
 
-  // `prepare: false` ensures compatibility with Neon/Supabase transaction poolers (PgBouncer).
-  const client = postgres(connectionString, { prepare: false });
+  const client = postgres(connectionString, {
+    prepare: false,
+    max: 5,
+    idle_timeout: 20,
+    connect_timeout: 15,
+    max_lifetime: 60 * 10,
+  });
   const db = drizzle(client, { schema });
 
-  // Cache on globalThis to reuse the pool across dev HMR and warm production workers.
   globalForDb.__chaiJarPgClient = client;
   globalForDb.__chaiJarDb = db;
 

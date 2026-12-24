@@ -6,43 +6,38 @@
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-parchment: #FAF7F2;
-  --color-espresso: #12110F;
-  --color-surface-light: #FFFFFF;
-  --color-surface-dark: #1C1A17;
-  --color-border-light: #E7E0D5;
-  --color-border-dark: #2E2A25;
-  --color-chai: #B45309;
-  --color-chai-hover: #92400E;
-  --color-chai-dark: #D97706;
-  --color-chai-dark-hover: #F59E0B;
+  --color-chai: #A8541A;
+  --color-chai-hover: #8F4513;
+  --color-ink: #222222;
+  --color-cream: #FBF5EC;
+  --color-espresso: #14100D;
 }
 
 :root {
-  --bg: #FAF7F2;
+  --bg: #FFFFFF;
+  --bg-soft: #FBF5EC;
   --surface: #FFFFFF;
-  --surface-subtle: #F3EDE3;
-  --ink: #1C1917;
-  --ink-muted: #57534E;
-  --ink-subtle: #78716C;
-  --line: #E7E0D5;
-  --accent: #B45309;
-  --accent-hover: #92400E;
-  --accent-soft: #FEF3C7;
+  --surface-subtle: #F4F2ED;
+  --ink: #222222;
+  --ink-muted: #666666;
+  --ink-subtle: #888888;
+  --line: #EDE0CE;
+  --brand: #A8541A;
+  --brand-hover: #8F4513;
   color-scheme: light;
 }
 
 .dark {
-  --bg: #12110F;
-  --surface: #1C1A17;
-  --surface-subtle: #25221E;
-  --ink: #F5EFE6;
-  --ink-muted: #A8A29E;
-  --ink-subtle: #8C857D;
-  --line: #2E2A25;
-  --accent: #D97706;
-  --accent-hover: #F59E0B;
-  --accent-soft: #2B2012;
+  --bg: #14100D;
+  --bg-soft: #18130F;
+  --surface: #1E1813;
+  --surface-subtle: #25241F;
+  --ink: #F5F4F0;
+  --ink-muted: #A9A69E;
+  --ink-subtle: #7D7A72;
+  --line: #332920;
+  --brand: #A8541A;
+  --brand-hover: #E5A362;
   color-scheme: dark;
 }
 
@@ -61,18 +56,16 @@ body {
   transition: background-color 180ms ease, color 180ms ease;
 }
 
-/* Subtle selection styling */
 ::selection {
-  background-color: rgba(180, 83, 9, 0.18);
-  color: inherit;
+  background-color: rgba(168, 84, 26, 0.22);
+  color: #111111;
 }
 
 .dark ::selection {
-  background-color: rgba(217, 119, 6, 0.28);
-  color: #F5EFE6;
+  background-color: rgba(217, 138, 66, 0.32);
+  color: #FFFFFF;
 }
 
-/* Calm checkmark draw animation for successful tip confirmation */
 @keyframes checkDraw {
   from {
     stroke-dashoffset: 28;

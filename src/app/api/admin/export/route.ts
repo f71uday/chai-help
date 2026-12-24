@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const CSV_HEADERS = [
   "id",
+  "creator_username",
   "status",
   "created_at",
   "paid_at",
@@ -17,6 +18,9 @@ const CSV_HEADERS = [
   "display_amount_major",
   "charge_currency",
   "charge_amount_major",
+  "platform_fee_major",
+  "net_amount_major",
+  "payout_id",
   "payment_method",
   "is_private",
   "is_hidden",
@@ -32,12 +36,12 @@ export async function GET() {
 
   try {
     const rows = await getAllAdminTipsForExport();
-
     const lines: string[] = [CSV_HEADERS.map((h) => sanitizeCsvCell(h)).join(",")];
 
     for (const tip of rows) {
       const cells = [
         tip.id,
+        tip.creatorUsername ?? "",
         tip.status,
         tip.createdAt,
         tip.paidAt ?? "",
@@ -48,6 +52,9 @@ export async function GET() {
         (tip.displayAmount / 100).toFixed(2),
         tip.currency,
         (tip.amount / 100).toFixed(2),
+        (tip.platformFeeMinor / 100).toFixed(2),
+        (tip.netAmountMinor / 100).toFixed(2),
+        tip.payoutId ?? "",
         tip.paymentMethod ?? "",
         tip.isPrivate ? "true" : "false",
         tip.isHidden ? "true" : "false",

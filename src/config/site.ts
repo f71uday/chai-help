@@ -1,21 +1,19 @@
 export type SupportedCurrency = "INR" | "USD";
 
 /**
- * Edit this file to personalize your chai jar page.
- * All names, handles, links, pricing, and limits live here.
+ * Central platform configuration for Buy Me a Chai.
+ * Platform identity, fee settings, reserved routes, and showcase previews live here.
  */
 export const siteConfig = {
-  name: "Chai for Dev",
-  // Replace with your own name
-  creatorName: "Aarav Sharma",
-  // Replace with your public handle
-  handle: "@yourhandle",
-  role: "Indie Developer & Open-Source Maintainer",
-  // Keep wording framed as voluntary creator support / tips (not donations)
-  bio: "Building small, thoughtful open-source tools and writing late-night engineering notes. If my work saved you a few hours, you can send a quick tip for a cup of chai.",
-  location: "Bengaluru, India",
-  // Replace with your contact email
-  email: "hello@example.com",
+  name: "Buy Me a Chai",
+  shortName: "Buy Me a Chai",
+  creatorName: "Buy Me a Chai",
+  handle: "@buymeachai",
+  role: "Creator Support Platform",
+  tagline: "Support the people you love to follow.",
+  bio: "A simple, friendly way for anyone — creators, writers, artists, teachers, builders, and storytellers — to accept support from their audience.",
+  location: "India",
+  email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "hello@example.com",
   unit: {
     singular: "chai",
     plural: "chais",
@@ -31,17 +29,106 @@ export const siteConfig = {
     INR: { min: 10, max: 50000 },
     USD: { min: 1, max: 500 },
   },
-  // Replace with your own social profile URLs
+  unitPriceLimitsInr: {
+    min: 10,
+    max: 1000,
+  },
+  coverColors: [
+    { label: "Masala Chai", value: "#D4A373" },
+    { label: "Warm Cream", value: "#FDE68A" },
+    { label: "Peach", value: "#FED7AA" },
+    { label: "Mint", value: "#BBF7D0" },
+    { label: "Sky", value: "#BAE6FD" },
+    { label: "Lavender", value: "#DDD6FE" },
+    { label: "Rose", value: "#FECDD3" },
+    { label: "Charcoal", value: "#27272A" },
+  ] as const,
   socials: {
-    github: "https://github.com/yourhandle",
-    x: "https://x.com/yourhandle",
-    website: "https://example.com",
+    github: "",
+    x: "",
+    website: "",
   },
 } as const;
 
 /**
+ * Route names that cannot be claimed as creator usernames.
+ */
+export const RESERVED_USERNAMES = new Set([
+  "admin",
+  "api",
+  "auth",
+  "about",
+  "contact",
+  "dashboard",
+  "explore",
+  "favicon.ico",
+  "login",
+  "logout",
+  "onboarding",
+  "payouts",
+  "privacy",
+  "refund",
+  "robots.txt",
+  "settings",
+  "signin",
+  "signup",
+  "sitemap.xml",
+  "support",
+  "terms",
+  "_next",
+]);
+
+export interface ShowcaseCreatorPreview {
+  username: string;
+  displayName: string;
+  category: string;
+  bio: string;
+  supportersCount: number;
+  coverColor: string;
+  unitPriceInr: number;
+  initials: string;
+}
+
+/**
+ * Friendly example previews shown on the landing page only when no real creators
+ * exist in the database yet. Clearly labeled as examples on the UI.
+ */
+export const EXAMPLE_CREATORS: ShowcaseCreatorPreview[] = [
+  {
+    username: "ananya",
+    displayName: "Ananya Verma",
+    category: "Illustration",
+    bio: "Drawing cozy postcards, zines, and comic strips every Sunday morning.",
+    supportersCount: 142,
+    coverColor: "#FED7AA",
+    unitPriceInr: 50,
+    initials: "AV",
+  },
+  {
+    username: "kabir",
+    displayName: "Kabir Sen",
+    category: "Music & Audio",
+    bio: "Recording lo-fi acoustic loops and free background music for indie videos.",
+    supportersCount: 89,
+    coverColor: "#BAE6FD",
+    unitPriceInr: 100,
+    initials: "KS",
+  },
+  {
+    username: "meera",
+    displayName: "Meera Nair",
+    category: "Writing",
+    bio: "Publishing a weekly newsletter on slow living, books, and mindful recipes.",
+    supportersCount: 215,
+    coverColor: "#BBF7D0",
+    unitPriceInr: 50,
+    initials: "MN",
+  },
+];
+
+/**
  * Returns true only when international USD charging is explicitly enabled
- * on the merchant's Razorpay account via RAZORPAY_ENABLE_USD=true.
+ * on the platform's Razorpay account via RAZORPAY_ENABLE_USD=true.
  */
 export function isUsdEnabled(): boolean {
   return process.env.RAZORPAY_ENABLE_USD === "true";
@@ -54,4 +141,16 @@ export function isUsdEnabled(): boolean {
 export function getUsdToInrRate(): number {
   const parsed = Number(process.env.USD_TO_INR_RATE);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 85;
+}
+
+/**
+ * Platform fee percentage applied to creator ledger entries.
+ * Defaults to 0% (creators keep 100% gross amount before payment gateway fees).
+ */
+export function getPlatformFeePercent(): number {
+  const raw = process.env.PLATFORM_FEE_PERCENT;
+  if (!raw || raw.trim() === "") return 0;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return Math.min(30, parsed);
 }
